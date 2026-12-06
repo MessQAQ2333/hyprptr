@@ -1,0 +1,128 @@
+# Copy this file to ${XDG_CONFIG_HOME:-$HOME/.config}/hyprptr/config.toml.
+# Key names refer to the active XKB layout. On Dvorak the physical QWERTY
+# "i" key produces "c", so bind "c" to use that physical key on Dvorak.
+
+[general]
+toggle_debounce_ms = 250
+idle_timeout_sec = 0 # 0 disables the idle timeout.
+exit_on_physical_mouse = true
+physical_mouse_exit_threshold_px = 5.0
+helper_binary = "" # Empty uses the default helper executable.
+auto_spawn_helper = true
+waybar_signal = 0 # 0 disables signaling. status --waybar --follow uses IPC.
+notify_on_toggle = true
+
+[movement]
+speed_x = 900.0 # Logical pixels per second.
+speed_y = 900.0
+normalize_diagonal = false
+acceleration = 1.0
+accel_ramp_ms = 0
+tick_hz = 120
+
+[scroll]
+speed_x = 400.0
+speed_y = 400.0
+natural_scroll = false
+high_res = true
+pixels_per_step = 15.0
+
+[speed_profiles.fast]
+move_multiplier = 2.5
+scroll_multiplier = 2.0
+
+[speed_profiles.slow]
+move_multiplier = 0.3
+scroll_multiplier = 0.4
+
+[speed_profiles.precision]
+move_multiplier = 0.12
+scroll_multiplier = 0.25
+
+[cursor_locate]
+mode = "both" # hold, pulse, or both
+magnify_scale = 3.0
+pulse_duration_ms = 600
+fade_ms = 120
+
+[submodes]
+default_scope = "screen"
+hint_chars = "aoeuidhtnspyfgcrlqjkxbmwvz" # At least four unique lowercase ASCII letters.
+
+[submodes.bisect]
+tile_cols = 4
+tile_rows = 4
+bisect_cols = 2
+bisect_rows = 2
+min_box_size_px = 8.0 # Auto-select once both dimensions reach this size.
+
+[submodes.detect]
+canny_low = 40.0
+canny_high = 120.0
+dilate_x = 18
+dilate_y = 6
+min_area = 64
+max_area = 250000
+min_width = 10
+min_height = 10
+merge_iou = 0.35
+max_targets = 250
+fallback_to_normal = true
+
+[overlay]
+font_family = "monospace"
+font_size = 13.0
+bg_color = "#11111bcc"
+fg_color = "#cdd6f4ff"
+accent_color = "#89b4faff"
+matched_color = "#a6e3a1ff"
+border_color = "#f38ba8ff"
+box_fill_color = "#1e1e2e88"
+opacity = 0.92
+border_width = 2.0
+
+[bindings]
+# Each action accepts a key combo or a list of alternative combos.
+move_up = ["c", "Up"]
+move_down = ["t", "Down"]
+move_left = ["h", "Left"]
+move_right = ["n", "Right"]
+scroll_up = "u"
+scroll_down = "e"
+scroll_left = "o"
+scroll_right = "i"
+# Press and release to click. Hold while moving to drag.
+click_left = "a"
+click_right = "s"
+click_middle = "m"
+click_side = "b"
+click_extra = "w"
+click_back = "x"
+"button:0x115" = "v" # The evdev forward button. click_forward is equivalent.
+# Hold a speed key while moving or scrolling.
+"speed:fast" = "f"
+"speed:slow" = "d"
+"speed:precision" = "p"
+locate_cursor = "l" # Tap for a pulse or hold to keep the cursor magnified.
+mode_detect = "r"
+mode_detect_window = "shift+r"
+mode_bisect = "g"
+mode_bisect_window = "shift+g"
+cheatsheet = "Tab" # Hold to display active bindings.
+debug_hud = "F12"
+exit = "Escape"
+passthrough = ["super+Tab"]
+# Add the hotkey here if a Lua function calls the toggle handler.
+toggle_keys = []
+
+[bindings.dispatch]
+# This dispatches directly to Hyprland, including while dragging.
+"super+1" = "workspace 1"
+
+[debug]
+log_level = "info" # trace, debug, info, warn, or error
+log_file = "" # Leave empty to disable file logging.
+trace_input = false
+hud_enabled = false
+dump_detect_images = false
+dump_dir = "/tmp/hyprptr-debug"

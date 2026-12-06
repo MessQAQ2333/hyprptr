@@ -1,0 +1,146 @@
+#pragma once
+
+#include "hyprptr/log.hpp"
+#include "hyprptr/types.hpp"
+
+#include <filesystem>
+#include <map>
+
+namespace hyprptr {
+
+struct GeneralConfig {
+    int toggle_debounce_ms = 250;
+    int idle_timeout_sec = 0;
+    bool exit_on_physical_mouse = true;
+    double physical_mouse_exit_threshold_px = 5.0;
+    std::string helper_binary;
+    bool auto_spawn_helper = true;
+    int waybar_signal = 0;
+    bool notify_on_toggle = true;
+};
+
+struct MovementConfig {
+    double speed_x = 900.0;
+    double speed_y = 900.0;
+    bool normalize_diagonal = false;
+    double acceleration = 1.0;
+    int accel_ramp_ms = 0;
+    int tick_hz = 120;
+};
+
+struct ScrollConfig {
+    double speed_x = 400.0;
+    double speed_y = 400.0;
+    bool natural_scroll = false;
+    bool high_res = true;
+    double pixels_per_step = 15.0;
+};
+
+struct SpeedProfile {
+    double move_multiplier = 1.0;
+    double scroll_multiplier = 1.0;
+};
+
+struct CursorLocateConfig {
+    std::string mode = "both";
+    double magnify_scale = 3.0;
+    int pulse_duration_ms = 600;
+    int fade_ms = 120;
+};
+
+struct BisectConfig {
+    static constexpr int max_grid_cells = 4096;
+
+    int tile_cols = 4;
+    int tile_rows = 4;
+    int bisect_cols = 2;
+    int bisect_rows = 2;
+    double min_box_size_px = 8.0;
+};
+
+struct DetectConfig {
+    double canny_low = 40.0;
+    double canny_high = 120.0;
+    int dilate_x = 18;
+    int dilate_y = 6;
+    int min_area = 64;
+    int max_area = 250000;
+    int min_width = 10;
+    int min_height = 10;
+    double merge_iou = 0.35;
+    int max_targets = 250;
+    bool fallback_to_normal = true;
+};
+
+struct SubmodesConfig {
+    Scope default_scope = Scope::Screen;
+    std::string hint_chars = "aoeuidhtnspyfgcrlqjkxbmwvz";
+    BisectConfig bisect;
+    DetectConfig detect;
+};
+
+struct OverlayVisualConfig {
+    std::string font_family = "monospace";
+    double font_size = 13.0;
+    std::string bg_color = "#11111bcc";
+    std::string fg_color = "#cdd6f4ff";
+    std::string accent_color = "#89b4faff";
+    std::string matched_color = "#a6e3a1ff";
+    std::string border_color = "#f38ba8ff";
+    std::string box_fill_color = "#1e1e2e88";
+    double opacity = 0.92;
+    double border_width = 2.0;
+};
+
+struct DebugConfig {
+    LogLevel log_level = LogLevel::Info;
+    std::string log_file;
+    bool trace_input = false;
+    bool hud_enabled = false;
+    bool dump_detect_images = false;
+    std::string dump_dir = "/tmp/hyprptr-debug";
+};
+
+struct BindingsConfig {
+    std::vector<BindingEntry> entries;
+    std::vector<KeyCombo> passthrough;
+    std::vector<KeyCombo> toggle_keys;
+};
+
+struct Config {
+    GeneralConfig general;
+    MovementConfig movement;
+    ScrollConfig scroll;
+    std::map<std::string, SpeedProfile> speed_profiles{
+        {"fast", {2.5, 2.0}}, {"slow", {0.3, 0.4}}, {"precision", {0.12, 0.25}}
+    };
+    CursorLocateConfig cursor_locate;
+    SubmodesConfig submodes;
+    OverlayVisualConfig overlay;
+    DebugConfig debug;
+    BindingsConfig bindings;
+};
+
+struct ConfigDiagnostic {
+    enum class Severity { Warning, Error };
+    Severity severity;
+    std::string message;
+};
+
+struct ConfigLoadResult {
+    Config config;
+    std::vector<ConfigDiagnostic> diagnostics;
+
+    bool valid() const;
+};
+
+std::optional<KeyCombo> parse_key_combo(std::string_view input);
+Config default_config();
+std::filesystem::path default_config_path();
+// With no explicit path, an absent user config falls back to default_config().
+ConfigLoadResult load_config(const std::filesystem::path& path = {});
+ConfigLoadResult parse_config(std::string_view toml_text);
+std::vector<ConfigDiagnostic> validate_config(const Config& config);
+std::vector<CheatsheetGroup> build_cheatsheet_groups(const Config& config);
+
+} // namespace hyprptr

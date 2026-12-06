@@ -1,0 +1,5 @@
+add_executable(test_common test_common.cpp)
+target_link_libraries(test_common PRIVATE hyprptr_common)
+target_compile_options(test_common PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_definitions(test_common PRIVATE HYPRPTR_TEST_CONFIG="${PROJECT_SOURCE_DIR}/config/default.toml")
+add_test(NAME test_common COMMAND test_common)
