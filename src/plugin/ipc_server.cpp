@@ -30,9 +30,11 @@ std::string helper_binary(const GeneralConfig& config) {
         return config.helper_binary;
     Dl_info info{};
     if (dladdr(reinterpret_cast<const void*>(&helper_location_anchor), &info) && info.dli_fname) {
-        const auto sibling = std::filesystem::path(info.dli_fname).parent_path() / "hyprptr-helper";
-        if (access(sibling.c_str(), X_OK) == 0)
-            return sibling.string();
+        const auto dir = std::filesystem::path(info.dli_fname).parent_path();
+        for (const auto& candidate : {dir / "hyprptr-helper", dir.parent_path() / "helper" / "hyprptr-helper"}) {
+            if (access(candidate.c_str(), X_OK) == 0)
+                return candidate.string();
+        }
     }
     return "hyprptr-helper";
 }
@@ -236,6 +238,7 @@ void IpcServer::ensure_helper(const GeneralConfig& config) {
     last_spawn_ = now;
 
     const auto binary = helper_binary(config);
+    const auto socket_arg = path_.string();
     const auto child = fork();
     if (child == 0) {
         if (setsid() < 0)
@@ -254,7 +257,7 @@ void IpcServer::ensure_helper(const GeneralConfig& config) {
             if (null > STDERR_FILENO)
                 close(null);
         }
-        execlp(binary.c_str(), binary.c_str(), static_cast<char*>(nullptr));
+        execlp(binary.c_str(), binary.c_str(), "--socket", socket_arg.c_str(), static_cast<char*>(nullptr));
         _exit(127);
     }
     if (child < 0) {
