@@ -242,10 +242,10 @@ toggle_keys = ["ctrl+q"]
     TempDir temp;
     EnvVar xdg("XDG_CONFIG_HOME");
     xdg.set(temp.path);
-    CHECK(default_config_path() == temp.path / "hyprptr/config.toml");
+    CHECK(default_config_path() == temp.path / "hypr/hyprptr/config.toml");
     CHECK(load_config().valid());
     CHECK(!load_config(temp.path / "absent").valid());
-    std::filesystem::create_directory(default_config_path().parent_path());
+    std::filesystem::create_directories(default_config_path().parent_path());
     std::ofstream(default_config_path()) << "[movement]\ntick_hz = 60\n";
     CHECK(load_config().config.movement.tick_hz == 60);
 }

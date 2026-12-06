@@ -1,4 +1,4 @@
-# Copy this file to ${XDG_CONFIG_HOME:-$HOME/.config}/hyprptr/config.toml.
+# Copy this file to ${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprptr/config.toml.
 # Key names refer to the active XKB layout. On Dvorak the physical QWERTY
 # "i" key produces "c", so bind "c" to use that physical key on Dvorak.
 

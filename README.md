@@ -24,12 +24,12 @@ Build outputs:
 Copy the sample configuration and customize your layout-specific keys (bindings match `modifiers + unmodified base keysym` on the sending keyboard's active XKB layout — e.g. under Dvorak, bind `c` for physical QWERTY `i`):
 
 ```bash
-mkdir -p ~/.config/hyprptr
-cp config/default.toml ~/.config/hyprptr/config.toml
+mkdir -p ~/.config/hypr/hyprptr
+cp config/default.toml ~/.config/hypr/hyprptr/config.toml
 ./build/hyprptr-ctl check
 ```
 
-Edits to `~/.config/hyprptr/config.toml` hot-reload automatically without restarting Hyprland.
+Edits to `~/.config/hypr/hyprptr/config.toml` hot-reload automatically without restarting Hyprland.
 
 ## Hyprland 0.57.2 Integration
 

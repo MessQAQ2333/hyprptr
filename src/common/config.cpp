@@ -412,9 +412,9 @@ Config default_config() {
 
 std::filesystem::path default_config_path() {
     if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg)
-        return std::filesystem::path(xdg) / "hyprptr/config.toml";
+        return std::filesystem::path(xdg) / "hypr/hyprptr/config.toml";
     if (const char* home = std::getenv("HOME"); home && *home)
-        return std::filesystem::path(home) / ".config/hyprptr/config.toml";
+        return std::filesystem::path(home) / ".config/hypr/hyprptr/config.toml";
     return {};
 }
 
