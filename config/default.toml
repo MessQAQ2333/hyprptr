@@ -57,10 +57,10 @@ bisect_rows = 2
 min_box_size_px = 8.0 # Auto-select once both dimensions reach this size.
 
 [submodes.detect]
-canny_low = 20.0
-canny_high = 55.0
+canny_low = 25.0
+canny_high = 65.0
 dilate_x = 8
-dilate_y = 3
+dilate_y = 2
 min_area = 36
 max_area = 80000
 min_width = 8

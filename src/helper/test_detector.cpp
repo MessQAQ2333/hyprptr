@@ -265,6 +265,57 @@ void dense_horizontal_tabs() {
                                      std::to_string(targets.size()));
 }
 
+void jittered_borders_and_sidebar_stack() {
+    cv::Mat desktop(400, 720, CV_8UC3, background);
+    // Simulate a translucent bar border that jitters vertically by 1px and has 1px dropouts.
+    for (int x = 0; x < 720; ++x) {
+        if (x % 37 == 0)
+            continue;
+        const int y = 38 + ((x / 19) % 2);
+        desktop.at<cv::Vec3b>(y, x) = cv::Vec3b{200, 210, 225};
+    }
+    // Status bar items right above the jittered border.
+    for (int i = 0; i < 4; ++i)
+        cv::putText(desktop, "S" + std::to_string(i) + "%", {24 + i * 110, 26},
+                    cv::FONT_HERSHEY_SIMPLEX, 0.55, foreground, 1, cv::LINE_AA);
+
+    // Outlined card with headline text above an inner button (like an announcement banner).
+    cv::rectangle(desktop, {30, 70, 210, 76}, cv::Scalar{235, 220, 200}, cv::FILLED);
+    cv::rectangle(desktop, {30, 70, 210, 76}, cv::Scalar{140, 180, 230}, 1);
+    cv::putText(desktop, "Notice banner", {62, 98}, cv::FONT_HERSHEY_SIMPLEX, 0.55,
+                cv::Scalar{40, 40, 40}, 1, cv::LINE_AA);
+    cv::rectangle(desktop, {105, 114, 60, 22}, cv::Scalar{110, 110, 110}, 1);
+    cv::putText(desktop, "Open", {116, 130}, cv::FONT_HERSHEY_SIMPLEX, 0.45,
+                cv::Scalar{40, 40, 40}, 1, cv::LINE_AA);
+
+    // Three stacked sidebar text items sitting next to a vertical floating-pill edge.
+    cv::line(desktop, {62, 180}, {62, 244}, foreground, 1);
+    cv::putText(desktop, "Alpha", {74, 196}, cv::FONT_HERSHEY_SIMPLEX, 0.5, foreground, 1, cv::LINE_AA);
+    cv::putText(desktop, "Beta", {74, 218}, cv::FONT_HERSHEY_SIMPLEX, 0.5, foreground, 1, cv::LINE_AA);
+    cv::putText(desktop, "Gamma", {74, 240}, cv::FONT_HERSHEY_SIMPLEX, 0.5, foreground, 1, cv::LINE_AA);
+
+    // Giant hollow L-shaped border remnant that must be rejected.
+    cv::line(desktop, {420, 120}, {660, 120}, foreground, 1);
+    cv::line(desktop, {660, 120}, {660, 340}, foreground, 1);
+
+    const auto targets = detect_targets(input_for(desktop, {"DP-1", 0, 0, 720, 400, 1, 0}));
+    auto has_target_near = [&](Point p, double tol = 18.0) {
+        return std::ranges::any_of(targets, [&](const HintTarget& t) { return near(t, p, tol); });
+    };
+    for (int i = 0; i < 4; ++i)
+        require(has_target_near({40.0 + i * 110.0, 20.0}, 20.0),
+                "Status bar item above jittered border must be detected");
+    require(has_target_near({135.0, 125.0}, 14.0),
+            "Button inside outlined announcement card must be detected");
+    require(has_target_near({96.0, 191.0}, 14.0) && has_target_near({93.0, 213.0}, 14.0) &&
+                has_target_near({100.0, 235.0}, 14.0),
+            "Stacked sidebar items next to a floating pill edge must all split separately");
+    for (const auto& t : targets) {
+        require(!(t.w > 180.0 && t.h > 150.0),
+                "Giant hollow L-shaped border remnant must not survive as a target");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -275,7 +326,8 @@ int main() {
                        {"image dumps", image_dumps}, {"tight toolbar and dividers", tight_toolbar_and_dividers},
                        {"isoluminant and low contrast", isoluminant_and_low_contrast},
                        {"card container preserves buttons", card_container_preserves_buttons},
-                       {"dense horizontal tabs", dense_horizontal_tabs}};
+                       {"dense horizontal tabs", dense_horizontal_tabs},
+                       {"jittered borders and sidebar stack", jittered_borders_and_sidebar_stack}};
     int failures = 0;
     for (const auto& test : tests) {
         try {

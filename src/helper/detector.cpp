@@ -49,11 +49,21 @@ cv::Rect contour_bounds(const std::vector<cv::Point>& contour) {
 bool passes_size_filter(const cv::Rect& box, const DetectConfig& cfg, double scale_x, double scale_y) {
     const double width = box.width / scale_x;
     const double height = box.height / scale_y;
-    return width >= cfg.min_width && height >= cfg.min_height &&
-           width * height >= cfg.min_area && width * height <= cfg.max_area;
+    if (width < cfg.min_width || height < cfg.min_height)
+        return false;
+    const double logical_area = width * height;
+    if (logical_area < cfg.min_area || logical_area > cfg.max_area)
+        return false;
+    // Reject needle-like border remnants (e.g., 10px x 95px or 8px x 400px edge slivers).
+    if (height > 85.0 && width <= 12.0 && height / width > 8.0)
+        return false;
+    if (height > 120.0 && height / width > 14.0)
+        return false;
+    if (width > 300.0 && width / height > 35.0)
+        return false;
+    return true;
 }
 
-// Compute tight non-zero edge bounds inside a sub-ROI to trim whitespace after splitting.
 cv::Rect tighten_to_edges(const cv::Mat& edges, const cv::Rect& box) {
     const cv::Rect clipped = box & cv::Rect(0, 0, edges.cols, edges.rows);
     if (clipped.empty())
@@ -75,19 +85,20 @@ cv::Rect tighten_to_edges(const cv::Mat& edges, const cv::Rect& box) {
     return {clipped.x + min_x, clipped.y + min_y, max_x - min_x + 1, max_y - min_y + 1};
 }
 
-// Split an over-wide horizontal strip (e.g. merged toolbar/tab bar) along empty edge columns.
+// Split an over-wide horizontal strip (merged toolbar/tab bar/Waybar) along empty or
+// low-density edge columns.
 std::vector<cv::Rect> split_horizontal_strip(const cv::Mat& edges, const cv::Rect& box,
-                                             int min_gap_px) {
+                                             int min_gap_px, int max_valley_count = 0) {
     const cv::Rect clipped = box & cv::Rect(0, 0, edges.cols, edges.rows);
     if (clipped.width <= min_gap_px * 2 || clipped.height <= 0)
         return {box};
 
-    std::vector<uint8_t> occupied(static_cast<size_t>(clipped.width), 0);
+    std::vector<int> col_counts(static_cast<size_t>(clipped.width), 0);
     for (int y = 0; y < clipped.height; ++y) {
         const auto* row = edges.ptr<uint8_t>(clipped.y + y) + clipped.x;
         for (int x = 0; x < clipped.width; ++x) {
             if (row[x])
-                occupied[static_cast<size_t>(x)] = 1;
+                ++col_counts[static_cast<size_t>(x)];
         }
     }
 
@@ -95,7 +106,7 @@ std::vector<cv::Rect> split_horizontal_strip(const cv::Mat& edges, const cv::Rec
     int seg_start = -1;
     int gap = 0;
     for (int x = 0; x < clipped.width; ++x) {
-        if (occupied[static_cast<size_t>(x)]) {
+        if (col_counts[static_cast<size_t>(x)] > max_valley_count) {
             if (seg_start < 0)
                 seg_start = x;
             gap = 0;
@@ -126,7 +137,7 @@ std::vector<cv::Rect> split_horizontal_strip(const cv::Mat& edges, const cv::Rec
     return parts.size() >= 2 ? parts : std::vector<cv::Rect>{box};
 }
 
-// Split a tall stacked column (e.g. merged vertical menu/list) along empty edge rows.
+// Split a tall stacked column (merged vertical menu/list/card) along empty edge rows.
 std::vector<cv::Rect> split_vertical_stack(const cv::Mat& edges, const cv::Rect& box,
                                            int min_gap_px) {
     const cv::Rect clipped = box & cv::Rect(0, 0, edges.cols, edges.rows);
@@ -199,8 +210,6 @@ void deduplicate_hierarchy(std::vector<cv::Rect>& boxes, double merge_iou,
     std::ranges::sort(boxes, {}, order_large);
     boxes.erase(std::unique(boxes.begin(), boxes.end()), boxes.end());
 
-    // First remove near-identical duplicates so child counts aren't inflated by double contours
-    // of the exact same border/text.
     std::vector<cv::Rect> unique_boxes;
     unique_boxes.reserve(boxes.size());
     for (const auto& box : boxes) {
@@ -217,12 +226,9 @@ void deduplicate_hierarchy(std::vector<cv::Rect>& boxes, double merge_iou,
             return false;
         const int horiz_gap = std::max(a.x - (b.x + b.width), b.x - (a.x + a.width));
         const int vert_gap = std::max(a.y - (b.y + b.height), b.y - (a.y + a.height));
-        // Separate vertical rows or wider-than-word horizontal spacing indicate distinct controls.
         return vert_gap > 0 || horiz_gap > word_gap_px;
     };
 
-    // Identify containers that enclose >= 2 distinct inner controls (panels, toolbars, cards)
-    // and discard the outer wrapper so each inner control gets its own hint.
     std::vector<bool> drop(unique_boxes.size(), false);
     for (size_t i = 0; i < unique_boxes.size(); ++i) {
         const auto& outer = unique_boxes[i];
@@ -246,11 +252,9 @@ void deduplicate_hierarchy(std::vector<cv::Rect>& boxes, double merge_iou,
             if (distinct)
                 distinct_children.push_back(j);
         }
-        if (distinct_children.size() >= 2 && (outer_h_logical > 48.0 || outer_w_logical > 220.0)) {
+        if (distinct_children.size() >= 2 && (outer_h_logical > 45.0 || outer_w_logical > 200.0)) {
             drop[i] = true;
         } else if (!all_children.empty()) {
-            // Single button/control enclosing centered text/icon fragments: keep the outer
-            // control box and suppress redundant inner fragments.
             const bool single_row_control = outer_h_logical <= 56.0 && outer_w_logical <= 260.0;
             for (const size_t child_idx : all_children) {
                 const auto& inner = unique_boxes[child_idx];
@@ -337,7 +341,7 @@ std::vector<HintTarget> detect_targets(const DetectInput& input) {
     const cv::Mat raw = frame(roi);
 
     // 1. Color-aware edge detection across all BGR channels so colored/low-contrast
-    //    UI elements with equal grayscale luminance remain visible.
+    //    UI controls with equal grayscale luminance remain visible.
     std::array<cv::Mat, 3> channels;
     cv::split(raw, channels.data());
     cv::Mat edges = cv::Mat::zeros(raw.size(), CV_8UC1);
@@ -348,21 +352,35 @@ std::vector<HintTarget> detect_targets(const DetectInput& input) {
         cv::bitwise_or(edges, ch_edges, edges);
     }
 
-    // 2. Strip long straight structural lines (window frames, panel dividers, splitters,
-    //    scrollbars) before morphological grouping so they cannot weld unrelated controls.
+    // 2. Robust structural line suppression: 3-channel Canny + anti-aliasing can make a
+    //    straight border jitter by +-1px perpendicularly or drop out for 1-2px. Build a
+    //    narrow perpendicular band with tiny axial closing (bridging only 1-2px breaks,
+    //    never 4px+ button gaps) before opening long borders, dividers, and splitters.
     cv::Mat clean_edges = edges.clone();
-    const int min_hline = std::max(3, static_cast<int>(std::round(240.0 * scale_x)));
-    const int min_vline = std::max(3, static_cast<int>(std::round(160.0 * scale_y)));
+    const int min_hline = std::max(3, static_cast<int>(std::round(155.0 * scale_x)));
+    const int min_vline = std::max(3, static_cast<int>(std::round(145.0 * scale_y)));
+    const int perp_y = std::max(3, static_cast<int>(std::round(1.5 * scale_y))) | 1;
+    const int perp_x = std::max(3, static_cast<int>(std::round(1.5 * scale_x))) | 1;
+    const int pad_y = std::max(3, static_cast<int>(std::round(2.5 * scale_y))) | 1;
+    const int pad_x = std::max(3, static_cast<int>(std::round(2.5 * scale_x))) | 1;
     if (raw.cols >= min_hline) {
-        cv::Mat h_lines;
-        const auto h_kernel = cv::getStructuringElement(cv::MORPH_RECT, {min_hline, 1});
-        cv::morphologyEx(edges, h_lines, cv::MORPH_OPEN, h_kernel);
+        cv::Mat h_band, h_lines;
+        cv::dilate(edges, h_band, cv::getStructuringElement(cv::MORPH_RECT, {1, perp_y}));
+        cv::morphologyEx(h_band, h_band, cv::MORPH_CLOSE,
+                         cv::getStructuringElement(cv::MORPH_RECT, {3, 1}));
+        cv::morphologyEx(h_band, h_lines, cv::MORPH_OPEN,
+                         cv::getStructuringElement(cv::MORPH_RECT, {min_hline, 1}));
+        cv::dilate(h_lines, h_lines, cv::getStructuringElement(cv::MORPH_RECT, {1, pad_y}));
         cv::subtract(clean_edges, h_lines, clean_edges);
     }
     if (raw.rows >= min_vline) {
-        cv::Mat v_lines;
-        const auto v_kernel = cv::getStructuringElement(cv::MORPH_RECT, {1, min_vline});
-        cv::morphologyEx(edges, v_lines, cv::MORPH_OPEN, v_kernel);
+        cv::Mat v_band, v_lines;
+        cv::dilate(edges, v_band, cv::getStructuringElement(cv::MORPH_RECT, {perp_x, 1}));
+        cv::morphologyEx(v_band, v_band, cv::MORPH_CLOSE,
+                         cv::getStructuringElement(cv::MORPH_RECT, {1, 3}));
+        cv::morphologyEx(v_band, v_lines, cv::MORPH_OPEN,
+                         cv::getStructuringElement(cv::MORPH_RECT, {1, min_vline}));
+        cv::dilate(v_lines, v_lines, cv::getStructuringElement(cv::MORPH_RECT, {pad_x, 1}));
         cv::subtract(clean_edges, v_lines, clean_edges);
     }
 
@@ -378,58 +396,75 @@ std::vector<HintTarget> detect_targets(const DetectInput& input) {
         {odd_dim(cfg.dilate_x, scale_x, raw.cols), odd_dim(cfg.dilate_y, scale_y, raw.rows)});
     cv::morphologyEx(clean_edges, grouped, cv::MORPH_CLOSE, close_kernel);
 
-    // 4. Extract hierarchical contours (RETR_TREE) so controls nested inside bordered cards,
-    //    toolbars, or menus are all discovered.
+    // 4. Extract hierarchical contours (RETR_TREE), split over-wide/tall merged groups by edge
+    //    projection, and reject hollow L-shaped/wireframe border remnants.
     std::vector<std::vector<cv::Point>> contours;
     std::vector<cv::Vec4i> hierarchy;
     cv::findContours(grouped, contours, hierarchy, cv::RETR_TREE, cv::CHAIN_APPROX_SIMPLE);
 
     std::vector<cv::Rect> raw_boxes;
     raw_boxes.reserve(contours.size());
-    const int h_split_gap = std::max(4, static_cast<int>(std::round(std::max(5.0, cfg.dilate_x * 0.65) * scale_x)));
-    const int v_split_gap = std::max(3, static_cast<int>(std::round(std::max(4.0, cfg.dilate_y + 1.5) * scale_y)));
+    const int h_split_gap = std::max(4, static_cast<int>(std::round(std::max(4.0, cfg.dilate_x * 0.5) * scale_x)));
+    const int v_split_gap = std::max(3, static_cast<int>(std::round(std::max(3.5, cfg.dilate_y + 1.5) * scale_y)));
 
-    auto collect_candidate = [&](const cv::Rect& candidate) {
+    auto collect_candidate = [&](auto&& self, const cv::Rect& candidate, int depth_rec) -> void {
         const double w = candidate.width / scale_x;
         const double h = candidate.height / scale_y;
-        // Skip full-ROI or giant layout wrappers before splitting unless they look like
-        // a merged horizontal bar or vertical list.
-        const bool merged_strip = (w > 180.0 && h >= cfg.min_height && h <= 64.0 && w / h > 4.2);
-        const bool merged_stack = (h > 90.0 && w >= cfg.min_width && w <= 420.0 && h / w > 2.2);
+        if (w < cfg.min_width || h < cfg.min_height)
+            return;
 
-        if (merged_strip) {
-            const auto parts = split_horizontal_strip(clean_edges, candidate, h_split_gap);
-            if (parts.size() >= 2) {
-                for (const auto& part : parts) {
-                    if (passes_size_filter(part, cfg, scale_x, scale_y))
-                        raw_boxes.push_back(part);
+        if (depth_rec < 3) {
+            if (w > 130.0 && h <= 64.0 && w / h > 3.2) {
+                auto parts = split_horizontal_strip(clean_edges, candidate, h_split_gap, 0);
+                // On translucent bars over patterned wallpaper, allow low-density valleys.
+                if (parts.size() < 2 && w > 220.0 && h <= 40.0) {
+                    const int valley = std::max(1, candidate.height / 14);
+                    parts = split_horizontal_strip(clean_edges, candidate, h_split_gap, valley);
                 }
-                return;
+                if (parts.size() >= 2) {
+                    for (const auto& part : parts)
+                        self(self, part, depth_rec + 1);
+                    return;
+                }
+            }
+            if (h > 36.0 && w <= 420.0) {
+                const auto parts = split_vertical_stack(clean_edges, candidate, v_split_gap);
+                if (parts.size() >= 2) {
+                    for (const auto& part : parts)
+                        self(self, part, depth_rec + 1);
+                    return;
+                }
+            }
+            if (w > 55.0 && h > 36.0) {
+                const auto parts = split_horizontal_strip(clean_edges, candidate, h_split_gap, 0);
+                if (parts.size() >= 2) {
+                    for (const auto& part : parts)
+                        self(self, part, depth_rec + 1);
+                    return;
+                }
             }
         }
-        if (merged_stack) {
-            const auto parts = split_vertical_stack(clean_edges, candidate, v_split_gap);
-            if (parts.size() >= 2) {
-                for (const auto& part : parts) {
-                    if (passes_size_filter(part, cfg, scale_x, scale_y))
-                        raw_boxes.push_back(part);
-                }
+
+        if (!passes_size_filter(candidate, cfg, scale_x, scale_y))
+            return;
+
+        // Reject giant hollow L-shaped / wireframe border remnants where >82% of the
+        // bounding box is empty background void.
+        if ((w > 180.0 || h > 180.0) && h > 42.0) {
+            const double fill = cv::countNonZero(grouped(candidate)) / area(candidate);
+            if (fill < 0.18)
                 return;
-            }
         }
-        if (passes_size_filter(candidate, cfg, scale_x, scale_y))
-            raw_boxes.push_back(candidate);
+        raw_boxes.push_back(candidate);
     };
 
     for (size_t i = 0; i < contours.size(); ++i) {
-        // Skip hollow background holes inside solid shapes (odd tree depth with parent) while
-        // keeping top-level contours and inner foreground controls inside panels.
         int depth = 0;
         for (int parent = hierarchy[i][3]; parent != -1; parent = hierarchy[parent][3])
             ++depth;
         if (depth % 2 == 1)
             continue;
-        collect_candidate(contour_bounds(contours[i]));
+        collect_candidate(collect_candidate, contour_bounds(contours[i]), 0);
     }
 
     deduplicate_hierarchy(raw_boxes, cfg.merge_iou, scale_x, scale_y, cfg.dilate_x);

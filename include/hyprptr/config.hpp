@@ -60,10 +60,10 @@ struct BisectConfig {
 };
 
 struct DetectConfig {
-    double canny_low = 20.0;
-    double canny_high = 55.0;
+    double canny_low = 25.0;
+    double canny_high = 65.0;
     int dilate_x = 8;
-    int dilate_y = 3;
+    int dilate_y = 2;
     int min_area = 36;
     int max_area = 80000;
     int min_width = 8;
