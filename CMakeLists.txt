@@ -59,6 +59,7 @@ if(HYPRPTR_BUILD_CTL AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/ctl/main.cpp")
     add_executable(hyprptr-ctl src/ctl/main.cpp)
     target_link_libraries(hyprptr-ctl PRIVATE hyprptr_common)
     target_compile_options(hyprptr-ctl PRIVATE -Wall -Wextra -Wpedantic)
+    install(TARGETS hyprptr-ctl RUNTIME DESTINATION bin)
 endif()
 
 if(HYPRPTR_BUILD_PLUGIN AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/CMakeLists.txt")

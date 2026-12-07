@@ -36,6 +36,11 @@ std::string helper_binary(const GeneralConfig& config) {
                 return candidate.string();
         }
     }
+    if (const char* home = std::getenv("HOME"); home && *home) {
+        const auto local_bin = std::filesystem::path(home) / ".local" / "bin" / "hyprptr-helper";
+        if (access(local_bin.c_str(), X_OK) == 0)
+            return local_bin.string();
+    }
     return "hyprptr-helper";
 }
 

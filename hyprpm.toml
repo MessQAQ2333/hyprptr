@@ -1,0 +1,13 @@
+[repository]
+name = "hyprptr"
+authors = ["MessQAQ2333"]
+
+[hyprptr]
+description = "Hyprland hybrid keyboard-driven mouse simulator"
+authors = ["MessQAQ2333"]
+output = "build/src/plugin/libhyprptr.so"
+build = [
+    "cmake -B build -DCMAKE_BUILD_TYPE=Release -DHYPRPTR_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX=$HOME/.local",
+    "cmake --build build --parallel",
+    "cmake --install build",
+]

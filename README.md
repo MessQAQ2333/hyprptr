@@ -33,7 +33,17 @@ Edits to `~/.config/hypr/hyprptr/config.toml` hot-reload automatically without r
 
 ## Hyprland 0.57.2 Integration
 
-Load the plugin:
+### Install via `hyprpm` (Recommended)
+
+```bash
+hyprpm add <repo-url>
+hyprpm enable hyprptr
+hyprpm reload -n
+```
+
+`hyprpm` builds `libhyprptr.so` and automatically installs `hyprptr-helper` and `hyprptr-ctl` to `~/.local/bin`.
+
+### Manual Load
 
 ```bash
 hyprctl plugin load /path/to/hyprptr/build/src/plugin/libhyprptr.so
@@ -69,7 +79,7 @@ Zero-polling event-driven module:
 
 ```jsonc
 "custom/hyprptr": {
-  "exec": "/path/to/hyprptr/build/hyprptr-ctl status --waybar --follow",
+  "exec": "hyprptr-ctl status --waybar --follow",
   "return-type": "json",
   "format": "{}"
 }

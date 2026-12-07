@@ -34,6 +34,7 @@ target_include_directories(hyprptr-helper PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(hyprptr-helper PRIVATE hyprptr_detector PkgConfig::WAYLAND
     PkgConfig::CAIRO PkgConfig::PANGOCAIRO "$<TARGET_LINKER_FILE:opencv_imgproc>")
 target_compile_options(hyprptr-helper PRIVATE -Wall -Wextra -Wpedantic)
+install(TARGETS hyprptr-helper RUNTIME DESTINATION bin)
 
 helper_protocol("${PROJECT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml")
 
