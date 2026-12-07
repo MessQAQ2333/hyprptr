@@ -1,6 +1,6 @@
 # hyprptr
 
-Keyboard-driven pointer simulation suite for **Hyprland 0.57.2** (hybrid architecture):
+Keyboard-driven pointer simulation suite for **Hyprland**:
 
 - **`libhyprptr.so`** — Hyprland C++23 compositor plugin (multi-keyboard IME-bypassing input grab, smooth 8-way pointer motion & 4-way scroll with SOCD last-input-wins, press/release click+drag semantics for all mouse buttons, macOS-style cursor magnification, lockscreen/physical-mouse/timeout fail-safes, inotify config hot-reload, NDJSON IPC server).
 - **`hyprptr-helper`** — Detached Wayland client using click-through `wlr-layer-shell-v1` + `wp_viewporter` + `wp_fractional_scale_v1` + Cairo/PangoCairo + `wlr-screencopy-v1` + **OpenCV 5** for `floating+detect`, `tile+bisect`, hold-to-view keybinding cheatsheet, and live Debug HUD.
@@ -15,6 +15,7 @@ ctest --test-dir build --output-on-failure
 ```
 
 Build outputs:
+
 - `build/src/plugin/libhyprptr.so`
 - `build/src/helper/hyprptr-helper`
 - `build/hyprptr-ctl`
@@ -31,12 +32,12 @@ cp config/default.toml ~/.config/hypr/hyprptr/config.toml
 
 Edits to `~/.config/hypr/hyprptr/config.toml` hot-reload automatically without restarting Hyprland.
 
-## Hyprland 0.57.2 Integration
+## Hyprland Integration
 
 ### Install via `hyprpm` (Recommended)
 
 ```bash
-hyprpm add <repo-url>
+hyprpm add https://github.com/MessQAQ2333/hyprptr
 hyprpm enable hyprptr
 hyprpm reload -n
 ```
@@ -65,11 +66,11 @@ hl.bind("SUPER + SHIFT + G", function() hl.plugin.hyprptr.bisect("window") end)
 ### `hyprctl` commands
 
 ```bash
-hyprctl dispatch hyprptr:toggle
-hyprctl dispatch hyprptr:detect           # or: hyprptr:detect window
-hyprctl dispatch hyprptr:bisect           # or: hyprptr:bisect window
-hyprctl dispatch hyprptr:exit             # immediate fail-safe exit (ignores debounce)
-hyprctl dispatch hyprptr:reload
+hyprctl dispatch hl.plugin.hyprptr.toggle
+hyprctl dispatch hl.plugin.hyprptr.detect           # or: hl.plugin.hyprptr.detect("window")
+hyprctl dispatch hl.plugin.hyprptr.bisect           # or: hl.plugin.hyprptr.bisect("window")
+hyprctl dispatch hl.plugin.hyprptr.exit             # immediate fail-safe exit (ignores debounce)
+hyprctl dispatch hl.plugin.hyprptr.reload
 hyprctl hyprptr status
 ```
 
