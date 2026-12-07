@@ -472,12 +472,14 @@ void Plugin::sync_modifiers(const SP<IKeyboard>& keyboard) const {
 bool Plugin::lua_bind(std::string_view handler) const {
     if (!handler.starts_with("function: "))
         return false;
-    const auto mgr = ::Config::Lua::mgr().lock();
+    // Config::Lua::mgr() is a WP over a CUniquePointer (Config::mgr()), which
+    // is non-lockable in Hyprutils; calling .lock() aborts via HYPRUTILS_ASSERT.
+    const auto mgr = ::Config::Lua::mgr();
     if (!mgr)
         return false;
     const auto lifetime = mgr->luaStateLifetime();
     auto* lua = lifetime ? lifetime->state : nullptr;
-    if (!lua)
+    if (!lua || !lua_checkstack(lua, 8))
         return false;
     const auto top = lua_gettop(lua);
     lua_getglobal(lua, "hl");
@@ -489,8 +491,8 @@ bool Plugin::lua_bind(std::string_view handler) const {
             lua_getfield(lua, -1, name);
             if (lua_isfunction(lua, -1)) {
                 size_t length = 0;
-                const auto* name = luaL_tolstring(lua, -1, &length);
-                matched = handler == std::string_view(name, length);
+                const auto* text = luaL_tolstring(lua, -1, &length);
+                matched = text && handler == std::string_view(text, length);
                 lua_pop(lua, 1);
             }
             lua_pop(lua, 1);
@@ -504,7 +506,7 @@ bool Plugin::lua_bind(std::string_view handler) const {
 
 bool Plugin::native_bind(const SP<IKeyboard>& keyboard, xkb_keycode_t keycode,
                          xkb_keysym_t sym, Input::ModifierMask mods) {
-    if (!keyboard->m_allowBinds)
+    if (!keyboard->m_allowBinds || !Keybinds::mgr())
         return false;
     const auto& manager = Keybinds::mgr();
     const Keybinds::SBindEventContext ctx{
@@ -688,7 +690,7 @@ void Plugin::apply(Effects effects) {
     if (effects.overlay_changed)
         send_submode();
     if (effects.notify && state_.config().general.notify_on_toggle) {
-        HyprlandAPI::addNotificationV2(handle_, {{"text", state_.active() ? "hyprptr active" : "hyprptr inactive"},
+        HyprlandAPI::addNotificationV2(handle_, {{"text", std::string(state_.active() ? "hyprptr active" : "hyprptr inactive")},
             {"time", uint64_t{1000}}, {"color", CHyprColor(0.54, 0.71, 0.98, 1.0)}});
     }
     send_auxiliary();
