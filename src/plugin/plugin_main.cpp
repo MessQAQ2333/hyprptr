@@ -209,14 +209,17 @@ private:
 
 std::unique_ptr<Plugin> plugin;
 
-void on_keyboard(CInputManager* self, const IKeyboard::SKeyEvent& event, SP<IKeyboard> keyboard) {
+void on_keyboard(CInputManager* self, const IKeyboard::SKeyEvent& event, const SP<IKeyboard> keyboard) {
     using Original = void (*)(CInputManager*, const IKeyboard::SKeyEvent&, SP<IKeyboard>);
     auto original = reinterpret_cast<Original>(plugin->hook()->m_original);
+    // Never move from a hooked by-value SP parameter: Hyprland's caller in
+    // InputManager.cpp is IPA-optimized assuming onKeyboardKey does not null
+    // the parameter slot and unconditionally decrements the cached impl_base*.
     if (plugin->keyboard(event, keyboard) == KeyRoute::Forward)
-        original(self, event, std::move(keyboard));
+        original(self, event, keyboard);
 }
 
-void on_keyboard_mods(CInputManager* self, SP<IKeyboard> keyboard) {
+void on_keyboard_mods(CInputManager* self, const SP<IKeyboard> keyboard) {
     plugin->keyboard_mods(self, keyboard);
 }
 
