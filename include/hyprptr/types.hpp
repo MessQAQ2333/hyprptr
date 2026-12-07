@@ -27,7 +27,7 @@ struct Rect {
     bool contains(Point p) const {
         return !empty() && p.x >= x && p.x < x + w && p.y >= y && p.y < y + h;
     }
-    Rect clamped_to(const Rect& bounds) const {
+    Rect clamped_to(const Rect &bounds) const {
         const double right = bounds.x + std::max(0.0, bounds.w);
         const double bottom = bounds.y + std::max(0.0, bounds.h);
         const double left = std::clamp(x, bounds.x, right);
@@ -50,15 +50,20 @@ struct MonitorInfo {
 enum class Mode { Inactive, Normal, Detect, Bisect };
 constexpr std::string_view to_string(Mode mode) {
     switch (mode) {
-        case Mode::Inactive: return "inactive";
-        case Mode::Normal: return "normal";
-        case Mode::Detect: return "detect";
-        case Mode::Bisect: return "bisect";
+    case Mode::Inactive:
+        return "inactive";
+    case Mode::Normal:
+        return "normal";
+    case Mode::Detect:
+        return "detect";
+    case Mode::Bisect:
+        return "bisect";
     }
     return "inactive";
 }
 constexpr std::optional<Mode> mode_from_string(std::string_view name) {
-    for (auto mode : {Mode::Inactive, Mode::Normal, Mode::Detect, Mode::Bisect}) {
+    for (auto mode :
+         {Mode::Inactive, Mode::Normal, Mode::Detect, Mode::Bisect}) {
         if (to_string(mode) == name)
             return mode;
     }
@@ -78,13 +83,19 @@ constexpr std::optional<Scope> scope_from_string(std::string_view name) {
 }
 
 enum class ModMask : uint32_t {
-    None = 0, Shift = 1u << 0, Ctrl = 1u << 1, Alt = 1u << 2, Super = 1u << 3
+    None = 0,
+    Shift = 1u << 0,
+    Ctrl = 1u << 1,
+    Alt = 1u << 2,
+    Super = 1u << 3
 };
 constexpr ModMask operator|(ModMask lhs, ModMask rhs) {
-    return static_cast<ModMask>(static_cast<uint32_t>(lhs) | static_cast<uint32_t>(rhs));
+    return static_cast<ModMask>(static_cast<uint32_t>(lhs) |
+                                static_cast<uint32_t>(rhs));
 }
 constexpr ModMask operator&(ModMask lhs, ModMask rhs) {
-    return static_cast<ModMask>(static_cast<uint32_t>(lhs) & static_cast<uint32_t>(rhs));
+    return static_cast<ModMask>(static_cast<uint32_t>(lhs) &
+                                static_cast<uint32_t>(rhs));
 }
 constexpr ModMask operator~(ModMask mask) {
     return static_cast<ModMask>(~static_cast<uint32_t>(mask));
@@ -98,35 +109,60 @@ struct KeyCombo {
     uint32_t keysym = 0;
     std::string raw;
 
-    bool operator==(const KeyCombo& other) const {
+    bool operator==(const KeyCombo &other) const {
         return mods == other.mods && keysym == other.keysym;
     }
 };
 
 struct KeyComboHash {
-    size_t operator()(const KeyCombo& key) const noexcept {
-        return std::hash<uint64_t>{}((uint64_t{key.keysym} << 4) | static_cast<uint32_t>(key.mods));
+    size_t operator()(const KeyCombo &key) const noexcept {
+        return std::hash<uint64_t>{}((uint64_t{key.keysym} << 4) |
+                                     static_cast<uint32_t>(key.mods));
     }
 };
 
 enum class ActionKind {
-    MoveUp, MoveDown, MoveLeft, MoveRight,
-    ScrollUp, ScrollDown, ScrollLeft, ScrollRight,
-    MouseButton, SpeedProfile, LocateCursor, ModeDetect, ModeDetectWindow,
-    ModeBisect, ModeBisectWindow, Cheatsheet, DebugHud, Exit, Dispatch
+    MoveUp,
+    MoveDown,
+    MoveLeft,
+    MoveRight,
+    ScrollUp,
+    ScrollDown,
+    ScrollLeft,
+    ScrollRight,
+    MouseButton,
+    SpeedProfile,
+    LocateCursor,
+    ModeDetect,
+    ModeDetectWindow,
+    ModeBisect,
+    ModeBisectWindow,
+    Cheatsheet,
+    DebugHud,
+    Exit,
+    Dispatch
 };
 
-// BTN_* are provided by the Linux evdev header, which compositor callers also use.
+// BTN_* are provided by the Linux evdev header, which compositor callers also
+// use.
 constexpr std::string_view button_code_to_name(uint32_t code) {
     switch (code) {
-        case BTN_LEFT: return "left";
-        case BTN_RIGHT: return "right";
-        case BTN_MIDDLE: return "middle";
-        case BTN_SIDE: return "side";
-        case BTN_EXTRA: return "extra";
-        case BTN_FORWARD: return "forward";
-        case BTN_BACK: return "back";
-        default: return {};
+    case BTN_LEFT:
+        return "left";
+    case BTN_RIGHT:
+        return "right";
+    case BTN_MIDDLE:
+        return "middle";
+    case BTN_SIDE:
+        return "side";
+    case BTN_EXTRA:
+        return "extra";
+    case BTN_FORWARD:
+        return "forward";
+    case BTN_BACK:
+        return "back";
+    default:
+        return {};
     }
 }
 constexpr std::optional<uint32_t> button_name_to_code(std::string_view name) {
@@ -192,14 +228,14 @@ struct StatusSnapshot {
 
     std::string_view waybar_text() const {
         if (!active)
-            return "";
+            return " KBD";
         if (dragging)
-            return "PTR [DRAG]";
+            return " PTR [DRAG]";
         if (mode == Mode::Detect)
-            return "PTR [DETECT]";
+            return " PTR [DETECT]";
         if (mode == Mode::Bisect)
-            return "PTR [BISECT]";
-        return "PTR";
+            return " PTR [BISECT]";
+        return " PTR";
     }
 
     std::string_view waybar_alt() const {
@@ -211,7 +247,8 @@ struct StatusSnapshot {
     std::vector<std::string> waybar_class() const {
         if (!active)
             return {"inactive"};
-        std::vector<std::string> classes{"active", std::string(to_string(mode))};
+        std::vector<std::string> classes{"active",
+                                         std::string(to_string(mode))};
         if (dragging)
             classes.emplace_back("dragging");
         if (magnified)
@@ -227,7 +264,7 @@ struct StatusSnapshot {
         tooltip += " (speed: " + speed_profile + ")";
         if (dragging) {
             tooltip += "\nDragging";
-            for (const auto& button : held_buttons)
+            for (const auto &button : held_buttons)
                 tooltip += " " + button;
         }
         if (magnified)
