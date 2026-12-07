@@ -12,9 +12,23 @@ option(HYPRPTR_BUILD_CTL "Build hyprptr-ctl CLI" ON)
 option(HYPRPTR_BUILD_TESTS "Build unit tests" ON)
 
 find_package(PkgConfig REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_package(nlohmann_json REQUIRED)
 pkg_check_modules(TOMLPP REQUIRED IMPORTED_TARGET tomlplusplus)
 pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
+pkg_get_variable(XKBCOMMON_INCLUDEDIR xkbcommon includedir)
+if(NOT XKBCOMMON_INCLUDEDIR)
+    set(XKBCOMMON_INCLUDEDIR "/usr/include")
+endif()
+set(XKB_KEYSYMS_HEADER "${XKBCOMMON_INCLUDEDIR}/xkbcommon/xkbcommon-keysyms.h")
+set(GENERATED_KEYSYMS_INC "${CMAKE_CURRENT_BINARY_DIR}/generated/keysyms_table.inc")
+add_custom_command(
+    OUTPUT "${GENERATED_KEYSYMS_INC}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/gen_keysyms.py"
+            "${XKB_KEYSYMS_HEADER}" "${GENERATED_KEYSYMS_INC}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/gen_keysyms.py" "${XKB_KEYSYMS_HEADER}"
+    VERBATIM
+)
 
 # Common static library (built with -fPIC so it can link into libhyprptr.so)
 set(HYPRPTR_COMMON_SOURCES
@@ -27,9 +41,12 @@ set(HYPRPTR_COMMON_SOURCES
 )
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/common/config.cpp")
-    add_library(hyprptr_common STATIC ${HYPRPTR_COMMON_SOURCES})
+    add_library(hyprptr_common STATIC ${HYPRPTR_COMMON_SOURCES} "${GENERATED_KEYSYMS_INC}")
     set_target_properties(hyprptr_common PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_include_directories(hyprptr_common PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    target_include_directories(hyprptr_common
+        PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    )
     target_link_libraries(hyprptr_common PUBLIC
         nlohmann_json::nlohmann_json
         PkgConfig::TOMLPP

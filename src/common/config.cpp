@@ -16,6 +16,8 @@
 namespace hyprptr {
 namespace {
 
+#include "keysyms_table.inc"
+
 using Severity = ConfigDiagnostic::Severity;
 using Diagnostics = std::vector<ConfigDiagnostic>;
 
@@ -324,7 +326,29 @@ ConfigLoadResult read_config(const toml::table& document) {
     return result;
 }
 
+constexpr KeyAliasInfo modifier_list[]{
+    {"shift", "Shift"}, {"ctrl", "Ctrl"}, {"control", "Ctrl"},
+    {"alt", "Alt"}, {"mod1", "Alt"}, {"super", "Super"}, {"meta", "Super"}, {"mod4", "Super"},
+};
+
+constexpr KeyAliasInfo alias_list[]{
+    {"enter", "Return"}, {"return", "Return"}, {"esc", "Escape"}, {"bs", "BackSpace"},
+    {"del", "Delete"}, {"ins", "Insert"}, {"pgup", "Prior"}, {"pageup", "Prior"},
+    {"pgdn", "Next"}, {"pagedown", "Next"}, {"prtsc", "Print"}, {"prtscr", "Print"},
+    {"printscreen", "Print"}, {"sysrq", "Print"}, {"space", "space"},
+    {"shift", "Shift_L"}, {"ctrl", "Control_L"}, {"control", "Control_L"},
+    {"alt", "Alt_L"}, {"mod1", "Alt_L"}, {"super", "Super_L"}, {"mod4", "Super_L"},
+    {"meta", "Meta_L"},
+    {",", "comma"}, {".", "period"}, {"/", "slash"}, {";", "semicolon"},
+    {"-", "minus"}, {"=", "equal"}, {"'", "apostrophe"}, {"[", "bracketleft"},
+    {"]", "bracketright"}, {"\\", "backslash"}, {"`", "grave"},
+};
+
 } // namespace
+
+std::span<const KeyAliasInfo> key_modifiers() { return modifier_list; }
+std::span<const KeyAliasInfo> key_aliases() { return alias_list; }
+std::span<const KeysymInfo> all_bindable_keys() { return generated_keysyms; }
 
 std::string Action::to_string() const {
     const auto name = action_info(kind).name;
@@ -361,18 +385,9 @@ std::optional<KeyCombo> parse_key_combo(std::string_view input) {
     if (key.empty() || key.find('\0') != std::string_view::npos)
         return std::nullopt;
 
-    constexpr std::pair<std::string_view, std::string_view> aliases[]{
-        {"enter", "Return"}, {"esc", "Escape"}, {"bs", "BackSpace"},
-        {"shift", "Shift_L"}, {"ctrl", "Control_L"}, {"control", "Control_L"},
-        {"alt", "Alt_L"}, {"mod1", "Alt_L"}, {"super", "Super_L"}, {"mod4", "Super_L"},
-        {"meta", "Meta_L"},
-        {",", "comma"}, {".", "period"}, {"/", "slash"}, {";", "semicolon"},
-        {"-", "minus"}, {"=", "equal"}, {"'", "apostrophe"}, {"[", "bracketleft"},
-        {"]", "bracketright"}, {"\\", "backslash"}, {"`", "grave"},
-    };
     std::string name(key);
     const auto lower = ascii_lower(key);
-    for (const auto& [alias, canonical] : aliases) {
+    for (const auto& [alias, canonical] : alias_list) {
         if (lower == alias) {
             name = canonical;
             break;
@@ -405,6 +420,8 @@ Config default_config() {
     for (const auto& [action, key] : bindings)
         config.bindings.entries.push_back(make_entry(*parse_key_combo(key), *parse_action(action)));
     config.bindings.passthrough.push_back(*parse_key_combo("super+Tab"));
+    config.bindings.passthrough.push_back(*parse_key_combo("Print"));
+    config.bindings.passthrough.push_back(*parse_key_combo("super+Print"));
     config.bindings.entries.push_back(make_entry(*parse_key_combo("super+1"),
         {ActionKind::Dispatch, 0, "workspace 1"}));
     return config;

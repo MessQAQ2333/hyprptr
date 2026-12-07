@@ -57,16 +57,16 @@ bisect_rows = 2
 min_box_size_px = 8.0 # Auto-select once both dimensions reach this size.
 
 [submodes.detect]
-canny_low = 40.0
-canny_high = 120.0
-dilate_x = 18
-dilate_y = 6
-min_area = 64
-max_area = 250000
-min_width = 10
-min_height = 10
-merge_iou = 0.35
-max_targets = 250
+canny_low = 20.0
+canny_high = 55.0
+dilate_x = 8
+dilate_y = 3
+min_area = 36
+max_area = 80000
+min_width = 8
+min_height = 8
+merge_iou = 0.45
+max_targets = 400
 fallback_to_normal = true
 
 [overlay]
@@ -111,7 +111,10 @@ mode_bisect_window = "shift+g"
 cheatsheet = "Tab" # Hold to display active bindings.
 debug_hud = "F12"
 exit = "Escape"
-passthrough = ["super+Tab"]
+# Hardware Fn combinations (e.g. Fn+F12 -> Print) emit the resulting XKB keysym,
+# not "Fn+...". Run `hyprptr-ctl keys --filter print` or `hyprptr-ctl keys --active`
+# to see exact bindable names.
+passthrough = ["super+Tab", "Print", "super+Print"]
 # Add the hotkey here if a Lua function calls the toggle handler.
 toggle_keys = []
 

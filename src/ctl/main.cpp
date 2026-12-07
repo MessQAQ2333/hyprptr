@@ -24,6 +24,7 @@ constexpr std::string_view help =
     "  reload                                Reload the plugin config\n"
     "  check [--config PATH]                 Validate config and list bindings\n"
     "  bindings [--config PATH]              List running or local bindings\n"
+    "  keys [--active] [--filter PAT] [--json]  List all bindable key names\n"
     "  debug-hud [on|off|toggle]              Control the Debug HUD\n"
     "  dispatch <args...>                    Run a Hyprland dispatcher\n"
     "\n"
@@ -34,11 +35,13 @@ constexpr std::string_view help =
 struct Options {
     std::string command;
     std::string arg;
+    std::string filter;
     std::filesystem::path socket;
     std::filesystem::path config;
     bool json = false;
     bool waybar = false;
     bool follow = false;
+    bool active_keys = false;
     bool show_help = false;
 };
 
@@ -71,13 +74,19 @@ Options parse_options(int argc, char** argv) {
             options.socket = take_path();
         else if (value == "--config" && (options.command == "check" || options.command == "bindings"))
             options.config = take_path();
-        else if (value == "--json" && options.command == "status")
+        else if (value == "--json" && (options.command == "status" || options.command == "keys"))
             options.json = true;
         else if (value == "--waybar" && options.command == "status")
             options.waybar = true;
         else if (value == "--follow" && options.command == "status")
             options.follow = true;
-        else if (options.command == "dispatch")
+        else if (value == "--active" && options.command == "keys")
+            options.active_keys = true;
+        else if (value == "--filter" && options.command == "keys") {
+            if (++i >= argc)
+                throw std::runtime_error("--filter requires a pattern");
+            options.filter = argv[i];
+        } else if (options.command == "dispatch")
             add_arg(options.arg, value);
         else if (value.starts_with('-'))
             throw std::runtime_error("unknown option " + std::string(value));
@@ -90,6 +99,15 @@ Options parse_options(int argc, char** argv) {
         if (args.size() > 1 || (!args.empty() && args[0] != "on" && args[0] != "off" && args[0] != "toggle"))
             throw std::runtime_error("debug-hud expects on, off, or toggle");
         options.arg = args.empty() ? "toggle" : args[0];
+    } else if (options.command == "keys") {
+        if (args.size() > 1)
+            throw std::runtime_error("unexpected argument " + std::string(args[1]));
+        if (!args.empty()) {
+            if (!options.filter.empty())
+                throw std::runtime_error("filter specified more than once");
+            options.filter = args[0];
+        }
+        options.arg = options.filter;
     } else if (!args.empty()) {
         throw std::runtime_error("unexpected argument " + std::string(args[0]));
     }
@@ -207,6 +225,118 @@ bool is_status(const json& message) {
         (message.contains("active") && message.contains("mode"));
 }
 
+bool contains_icase(std::string_view haystack, std::string_view needle) {
+    if (needle.empty())
+        return true;
+    auto lower = [](unsigned char ch) -> char {
+        return (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch + ('a' - 'A')) : static_cast<char>(ch);
+    };
+    if (needle.size() > haystack.size())
+        return false;
+    for (size_t i = 0; i + needle.size() <= haystack.size(); ++i) {
+        bool match = true;
+        for (size_t j = 0; j < needle.size(); ++j) {
+            if (lower(static_cast<unsigned char>(haystack[i + j])) !=
+                lower(static_cast<unsigned char>(needle[j]))) {
+                match = false;
+                break;
+            }
+        }
+        if (match)
+            return true;
+    }
+    return false;
+}
+
+int print_all_keys(const Options& options) {
+    if (options.json) {
+        json mods = json::array();
+        for (const auto& [alias, canonical] : key_modifiers()) {
+            if (contains_icase(alias, options.filter) || contains_icase(canonical, options.filter))
+                mods.push_back({{"name", alias}, {"canonical", canonical}});
+        }
+        json aliases = json::array();
+        for (const auto& [alias, canonical] : key_aliases()) {
+            if (contains_icase(alias, options.filter) || contains_icase(canonical, options.filter))
+                aliases.push_back({{"alias", alias}, {"canonical", canonical}});
+        }
+        json keys = json::array();
+        for (const auto& key : all_bindable_keys()) {
+            if (contains_icase(key.name, options.filter) || contains_icase(key.category, options.filter))
+                keys.push_back({{"name", key.name}, {"keysym", key.sym}, {"category", key.category}});
+        }
+        std::cout << json{{"modifiers", mods}, {"aliases", aliases}, {"keys", keys}}.dump(2) << '\n';
+        return 0;
+    }
+
+    bool printed_any = false;
+    std::vector<KeyAliasInfo> matched_mods;
+    for (const auto& item : key_modifiers()) {
+        if (contains_icase(item.alias, options.filter) || contains_icase(item.canonical, options.filter))
+            matched_mods.push_back(item);
+    }
+    if (!matched_mods.empty()) {
+        printed_any = true;
+        std::cout << "Modifiers (prefix with '+', e.g. super+Print)\n";
+        for (const auto& item : matched_mods)
+            std::cout << "  " << std::left << std::setw(18) << item.alias << item.canonical << '\n';
+        if (options.filter.empty()) {
+            std::cout << "  Note: Hardware Fn is handled by keyboard firmware and never reaches Linux/XKB.\n"
+                      << "        Bind the resulting keysym instead (e.g. Fn+F12 -> Print, or alias prtsc).\n";
+        }
+    }
+
+    std::vector<KeyAliasInfo> matched_aliases;
+    for (const auto& item : key_aliases()) {
+        if (contains_icase(item.alias, options.filter) || contains_icase(item.canonical, options.filter))
+            matched_aliases.push_back(item);
+    }
+    if (!matched_aliases.empty()) {
+        printed_any = true;
+        std::cout << "\nBuilt-in Aliases\n";
+        for (const auto& item : matched_aliases)
+            std::cout << "  " << std::left << std::setw(18) << item.alias << "-> " << item.canonical << '\n';
+    }
+
+    std::string_view current_category;
+    for (const auto& key : all_bindable_keys()) {
+        if (!contains_icase(key.name, options.filter) && !contains_icase(key.category, options.filter))
+            continue;
+        printed_any = true;
+        if (key.category != current_category) {
+            current_category = key.category;
+            std::cout << '\n' << current_category << '\n';
+        }
+        std::cout << "  " << key.name << '\n';
+    }
+    if (!printed_any)
+        std::cout << "No matching keys for filter: " << options.filter << '\n';
+    return 0;
+}
+
+void print_active_keys(const json& reply, const Options& options) {
+    if (options.json) {
+        std::cout << reply.dump(2) << '\n';
+        return;
+    }
+    const auto& keyboards = reply.at("keyboards");
+    if (keyboards.empty()) {
+        std::cout << "No active keyboards reported by Hyprland\n";
+        return;
+    }
+    for (const auto& kb : keyboards) {
+        std::cout << "Keyboard: " << kb.value("name", "")
+                  << " (layout: " << kb.value("layout", "") << ")\n";
+        for (const auto& entry : kb.at("keys")) {
+            const auto name = entry.value("name", "");
+            if (!contains_icase(name, options.filter))
+                continue;
+            std::cout << "  " << std::left << std::setw(26) << name
+                      << "evdev=" << entry.value("keycode", 0u) << '\n';
+        }
+    }
+}
+
 int run(Options options) {
     if (options.show_help) {
         std::cout << help;
@@ -215,10 +345,12 @@ int run(Options options) {
     const auto& command = options.command;
     if (command == "check" || (command == "bindings" && !options.config.empty()))
         return print_local_config(options);
+    if (command == "keys" && !options.active_keys)
+        return print_all_keys(options);
     if (command == "status" && options.follow)
         return follow_status(options);
     if (command != "status" && command != "exit" && command != "reload" && command != "bindings" &&
-        command != "debug-hud" && command != "dispatch")
+        command != "keys" && command != "debug-hud" && command != "dispatch")
         throw std::runtime_error(command.empty() ? "a command is required (see --help)" :
                                                    "unknown command " + command);
 
@@ -253,6 +385,8 @@ int run(Options options) {
         print_status(reply->get<StatusSnapshot>(), options);
     } else if (command == "bindings") {
         print_groups(reply->at("groups").get<std::vector<CheatsheetGroup>>());
+    } else if (command == "keys") {
+        print_active_keys(*reply, options);
     } else if (const auto message = reply->value("message", std::string{}); !message.empty()) {
         std::cout << message << '\n';
     }

@@ -334,7 +334,7 @@ void Plugin::start() {
                 return reply.dump();
             if (name == "status")
                 return reply.value("tooltip", "");
-            if (name == "bindings")
+            if (name == "bindings" || name == "keys")
                 return reply.dump(2);
             return reply.value("ok", false) ? reply.value("message", "ok") : reply.value("error", "error");
         }
@@ -798,6 +798,30 @@ json Plugin::command(std::string_view name, std::string_view arg) {
         return status();
     if (name == "bindings")
         return {{"ok", true}, {"groups", build_cheatsheet_groups(state_.config())}};
+    if (name == "keys") {
+        json keyboards = json::array();
+        for (const auto& kb : g_pInputManager->m_keyboards) {
+            if (!kb || !kb->m_enabled || !kb->m_allowed || !kb->m_xkbKeymap)
+                continue;
+            const auto min_kc = xkb_keymap_min_keycode(kb->m_xkbKeymap);
+            const auto max_kc = xkb_keymap_max_keycode(kb->m_xkbKeymap);
+            std::map<std::string, uint32_t> mapped;
+            for (xkb_keycode_t kc = min_kc; kc <= max_kc; ++kc) {
+                const auto sym = normalize_keysym(base_keysym(kb, kc));
+                if (sym == XKB_KEY_NoSymbol)
+                    continue;
+                std::array<char, 96> buf{};
+                if (xkb_keysym_get_name(sym, buf.data(), buf.size()) <= 0)
+                    continue;
+                mapped.try_emplace(std::string(buf.data()), kc >= 8 ? kc - 8 : 0);
+            }
+            json keys = json::array();
+            for (const auto& [key_name, evdev] : mapped)
+                keys.push_back({{"name", key_name}, {"keycode", evdev}});
+            keyboards.push_back({{"name", kb->m_hlName}, {"layout", kb->getActiveLayout()}, {"keys", std::move(keys)}});
+        }
+        return {{"ok", true}, {"keyboards", std::move(keyboards)}};
+    }
     if (name == "dispatch")
         return command_reply(forward_dispatch(arg));
     if (name == "debug_hud" || name == "debug-hud") {

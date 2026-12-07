@@ -204,6 +204,67 @@ void image_dumps() {
     require(cv::norm(raw, boxes, cv::NORM_L1) > 0, "Box dump must contain annotations");
 }
 
+void tight_toolbar_and_dividers() {
+    cv::Mat desktop(460, 760, CV_8UC3, background);
+    // Full-width toolbar divider and full-height sidebar divider should NOT weld controls.
+    cv::line(desktop, {0, 52}, {759, 52}, foreground, 1);
+    cv::line(desktop, {210, 52}, {210, 459}, foreground, 1);
+
+    // 6 toolbar buttons separated by only 10px horizontally.
+    for (int i = 0; i < 6; ++i)
+        button(desktop, {16 + i * 74, 12, 64, 28}, "B" + std::to_string(i));
+
+    // 5 vertical sidebar items separated by only 6px vertically.
+    for (int i = 0; i < 5; ++i)
+        button(desktop, {18, 70 + i * 34, 170, 28}, "Item " + std::to_string(i));
+
+    const auto targets = detect_targets(input_for(desktop, {"DP-1", 0, 0, 760, 460, 1, 0}));
+    require(targets.size() == 11, "Expected 6 toolbar + 5 sidebar items detected separately, got " +
+                                      std::to_string(targets.size()));
+}
+
+void isoluminant_and_low_contrast() {
+    // Neutral gray background (120, 120, 120) with isoluminant colored buttons
+    // whose grayscale luminance is ~120 (invisible to grayscale-only Canny!).
+    cv::Mat gray_bg(240, 520, CV_8UC3, cv::Scalar{120, 120, 120});
+    cv::rectangle(gray_bg, {30, 60, 100, 36}, cv::Scalar{210, 120, 60}, cv::FILLED);
+    cv::rectangle(gray_bg, {180, 60, 100, 36}, cv::Scalar{60, 148, 100}, cv::FILLED);
+    cv::rectangle(gray_bg, {330, 60, 100, 36}, cv::Scalar{160, 95, 165}, cv::FILLED);
+    const auto colored = detect_targets(input_for(gray_bg, {"DP-1", 0, 0, 520, 240, 1, 0}));
+    require(colored.size() == 3, "All 3 isoluminant colored buttons must be detected, got " +
+                                     std::to_string(colored.size()));
+
+    // Light-theme subtle gray buttons (#e6e8eb on #ffffff).
+    cv::Mat light_bg(220, 420, CV_8UC3, cv::Scalar{255, 255, 255});
+    cv::rectangle(light_bg, {30, 70, 120, 36}, cv::Scalar{235, 232, 230}, cv::FILLED);
+    cv::rectangle(light_bg, {200, 70, 120, 36}, cv::Scalar{235, 232, 230}, cv::FILLED);
+    const auto subtle = detect_targets(input_for(light_bg, {"DP-1", 0, 0, 420, 220, 1, 0}));
+    require(subtle.size() == 2, "Low-contrast light-theme buttons must be detected, got " +
+                                    std::to_string(subtle.size()));
+}
+
+void card_container_preserves_buttons() {
+    cv::Mat desktop(260, 480, CV_8UC3, background);
+    // Outlined card containing 3 buttons inside it.
+    cv::rectangle(desktop, {30, 40, 400, 110}, foreground, 1);
+    button(desktop, {50, 75, 100, 36}, "Cancel");
+    button(desktop, {180, 75, 100, 36}, "Retry");
+    button(desktop, {310, 75, 100, 36}, "Save");
+    const auto targets = detect_targets(input_for(desktop, {"DP-1", 0, 0, 480, 260, 1, 0}));
+    require(targets.size() == 3, "Card outline must not swallow its 3 inner buttons, got " +
+                                     std::to_string(targets.size()));
+}
+
+void dense_horizontal_tabs() {
+    cv::Mat desktop(120, 560, CV_8UC3, background);
+    // 5 tightly packed horizontal tabs with only 6px gaps (smaller than dilate_x=8).
+    for (int i = 0; i < 5; ++i)
+        button(desktop, {20 + i * 96, 36, 90, 28}, "Tab" + std::to_string(i));
+    const auto targets = detect_targets(input_for(desktop, {"DP-1", 0, 0, 560, 120, 1, 0}));
+    require(targets.size() == 5, "Dense 6px-gap tabs must be split into 5 targets, got " +
+                                     std::to_string(targets.size()));
+}
+
 } // namespace
 
 int main() {
@@ -211,7 +272,10 @@ int main() {
     const Test tests[]{{"desktop controls", desktop_controls}, {"scope and coordinates", scope_and_coordinates},
                        {"fractional scale", fractional_scale}, {"IoU suppression", iou_suppression},
                        {"cap and prefix-free labels", cap_and_labels}, {"empty frames", empty_frames},
-                       {"image dumps", image_dumps}};
+                       {"image dumps", image_dumps}, {"tight toolbar and dividers", tight_toolbar_and_dividers},
+                       {"isoluminant and low contrast", isoluminant_and_low_contrast},
+                       {"card container preserves buttons", card_container_preserves_buttons},
+                       {"dense horizontal tabs", dense_horizontal_tabs}};
     int failures = 0;
     for (const auto& test : tests) {
         try {

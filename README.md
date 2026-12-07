@@ -79,6 +79,7 @@ CSS classes emitted in `"class"`: `inactive`, `active`, `normal`, `dragging`, `d
 
 ## Debugging
 
+- List all bindable key names: `./build/hyprptr-ctl keys` (or `--active` for keys mapped on your current Hyprland keyboards, `--filter print` to search)
 - Validate config & print resolved bindings: `./build/hyprptr-ctl check`
 - Toggle live Debug HUD overlay: `./build/hyprptr-ctl debug-hud toggle` (or default `F12` in mouse mode)
 - Full input/output event tracing: set `debug.trace_input = true` and `debug.log_file = "/tmp/hyprptr.log"` in `config.toml`

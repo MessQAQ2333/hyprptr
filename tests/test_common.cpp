@@ -157,8 +157,21 @@ void test_config() {
         const auto key = parse_key_combo(name);
         CHECK(key && key->keysym == sym);
     }
-    for (auto input : {"", "super+", "super++c", "hyper+c", "ctrl+made_up_key"})
+    for (auto input : {"", "super+", "super++c", "hyper+c", "fn+F12", "ctrl+made_up_key"})
         CHECK(!parse_key_combo(input));
+
+    const auto prtsc = parse_key_combo("prtsc");
+    const auto print = parse_key_combo("Print");
+    CHECK(prtsc && print && *prtsc == *print && print->keysym == XKB_KEY_Print);
+    const auto super_print = parse_key_combo("super+printscreen");
+    CHECK(super_print && super_print->mods == ModMask::Super && super_print->keysym == XKB_KEY_Print);
+    CHECK(!key_modifiers().empty() && !key_aliases().empty() && all_bindable_keys().size() > 1000);
+    bool found_print = false, found_f12 = false;
+    for (const auto& k : all_bindable_keys()) {
+        if (k.name == "Print") found_print = true;
+        if (k.name == "F12") found_f12 = true;
+    }
+    CHECK(found_print && found_f12);
 
     const auto resolved = load_config(HYPRPTR_TEST_CONFIG);
     CHECK(resolved.valid() && resolved.diagnostics.empty());

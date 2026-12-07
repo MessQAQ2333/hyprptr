@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <map>
+#include <span>
 
 namespace hyprptr {
 
@@ -59,16 +60,16 @@ struct BisectConfig {
 };
 
 struct DetectConfig {
-    double canny_low = 40.0;
-    double canny_high = 120.0;
-    int dilate_x = 18;
-    int dilate_y = 6;
-    int min_area = 64;
-    int max_area = 250000;
-    int min_width = 10;
-    int min_height = 10;
-    double merge_iou = 0.35;
-    int max_targets = 250;
+    double canny_low = 20.0;
+    double canny_high = 55.0;
+    int dilate_x = 8;
+    int dilate_y = 3;
+    int min_area = 36;
+    int max_area = 80000;
+    int min_width = 8;
+    int min_height = 8;
+    double merge_iou = 0.45;
+    int max_targets = 400;
     bool fallback_to_normal = true;
 };
 
@@ -134,7 +135,21 @@ struct ConfigLoadResult {
     bool valid() const;
 };
 
+struct KeyAliasInfo {
+    std::string_view alias;
+    std::string_view canonical;
+};
+
+struct KeysymInfo {
+    std::string_view name;
+    uint32_t sym;
+    std::string_view category;
+};
+
 std::optional<KeyCombo> parse_key_combo(std::string_view input);
+std::span<const KeyAliasInfo> key_modifiers();
+std::span<const KeyAliasInfo> key_aliases();
+std::span<const KeysymInfo> all_bindable_keys();
 Config default_config();
 std::filesystem::path default_config_path();
 // With no explicit path, an absent user config falls back to default_config().
