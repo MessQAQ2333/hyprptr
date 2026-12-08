@@ -31,6 +31,8 @@ Config config() {
         {*parse_key_combo("l"), {ActionKind::LocateCursor, 0, {}}, {}, {}},
         {*parse_key_combo("a"), {ActionKind::MoveLeft, 0, {}}, {}, {}},
         {*parse_key_combo("d"), {ActionKind::MoveRight, 0, {}}, {}, {}},
+        {*parse_key_combo("equal"), {ActionKind::ZoomIn, 0, {}}, {}, {}},
+        {*parse_key_combo("minus"), {ActionKind::ZoomOut, 0, {}}, {}, {}},
     };
     return cfg;
 }
@@ -91,6 +93,36 @@ void actions() {
     check(!state.cheatsheet(), "release hides cheatsheet");
     check(!state.physical_move(2) && state.physical_move(3), "physical movement threshold inclusive");
     check(!state.idle(start + 999ms) && state.idle(start + 1s), "idle deadline inclusive");
+
+    // Touchpad pinch-to-zoom release, submode entry, disconnect, and deactivate must always emit PinchEnd.
+    key(state, first + 3, XKB_KEY_equal);
+    const auto zoom_tick = state.move(0.25);
+    check(zoom_tick.pinch.size() == 2 && zoom_tick.pinch[0].kind == PinchEventKind::Begin &&
+          zoom_tick.pinch[1].kind == PinchEventKind::Update && zoom_tick.pinch[1].scale > 1.0,
+          "zoom_in emits pinch begin and update");
+    const auto zoom_rel = key(state, first + 3, XKB_KEY_equal, false);
+    check(zoom_rel.effects.pinch.size() == 1 && zoom_rel.effects.pinch[0].kind == PinchEventKind::End,
+          "releasing zoom_in ends pinch immediately");
+
+    key(state, first + 4, XKB_KEY_minus);
+    check(state.move(0.25).pinch.size() == 2, "zoom_out starts pinch");
+    Effects submode_effects;
+    check(state.enter(Mode::Detect, {0, 0, 300, 200}, start, &submode_effects), "detect entry allowed during zoom");
+    check(submode_effects.pinch.size() == 1 && submode_effects.pinch[0].kind == PinchEventKind::End,
+          "entering submode ends active pinch");
+    state.normal();
+
+    key(state, second + 4, XKB_KEY_equal);
+    check(state.move(0.25).pinch.size() == 2, "second keyboard starts pinch");
+    const auto kb_removed = state.remove_keyboard(2, start);
+    check(kb_removed.pinch.size() == 1 && kb_removed.pinch[0].kind == PinchEventKind::End,
+          "disconnecting keyboard ends active pinch");
+
+    key(state, first + 5, XKB_KEY_equal);
+    check(state.move(0.25).pinch.size() == 2, "zoom before deactivate");
+    const auto deact = state.deactivate();
+    check(deact.pinch.size() == 1 && deact.pinch[0].kind == PinchEventKind::End,
+          "deactivate ends active pinch");
 }
 
 void submodes() {

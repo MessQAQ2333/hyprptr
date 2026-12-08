@@ -85,6 +85,8 @@ void State::clear_actions(Effects& effects) {
     for (const auto& [code, count] : buttons_)
         effects.buttons.push_back({code, false});
     buttons_.clear();
+    if (auto ended = movement_.end_pinch(false); !ended.empty())
+        effects.pinch.insert(effects.pinch.end(), ended.begin(), ended.end());
     // Retain press routing through exit/reload so a consumed key never leaks its release.
     for (auto& [source, key] : keys_)
         key.action.reset();
@@ -116,16 +118,20 @@ Effects State::reconfigure(Config config, Clock::time_point now) {
     return effects;
 }
 
-bool State::enter(Mode mode, Rect scope, Clock::time_point now) {
+bool State::enter(Mode mode, Rect scope, Clock::time_point now, Effects* effects) {
     if (dragging() || scope.empty() || (mode != Mode::Detect && mode != Mode::Bisect))
         return false;
     if (!active())
         activate(now);
 
-    // Reset movement and its held bindings before consuming letters as hints.
+    // Reset movement, scroll, and pinch bindings before consuming letters as hints.
+    if (effects) {
+        if (auto ended = movement_.end_pinch(false); !ended.empty())
+            effects->pinch.insert(effects->pinch.end(), ended.begin(), ended.end());
+    }
     movement_.reset();
     for (auto& [source, key] : keys_) {
-        if (key.action && (key.action->kind <= ActionKind::ScrollRight || key.action->kind == ActionKind::SpeedProfile))
+        if (key.action && (key.action->kind <= ActionKind::ZoomOut || key.action->kind == ActionKind::SpeedProfile))
             key.action.reset();
     }
     normal();
@@ -219,11 +225,17 @@ KeyResult State::key(KeySource source, KeyCombo combo, bool pressed, bool modifi
 
 void State::apply(const Action& action, KeySource source, bool pressed,
                   Clock::time_point now, Effects& effects) {
-    if (action.kind <= ActionKind::ScrollRight || action.kind == ActionKind::SpeedProfile) {
-        if (pressed)
+    if (action.kind <= ActionKind::ZoomOut || action.kind == ActionKind::SpeedProfile) {
+        if (pressed) {
             movement_.press(action, source);
-        else
+        } else {
             movement_.release(action, source);
+            if ((action.kind == ActionKind::ZoomIn || action.kind == ActionKind::ZoomOut) &&
+                !movement_.zoom_held()) {
+                if (auto ended = movement_.end_pinch(false); !ended.empty())
+                    effects.pinch.insert(effects.pinch.end(), ended.begin(), ended.end());
+            }
+        }
         return;
     }
 
@@ -325,7 +337,7 @@ bool State::idle(Clock::time_point now) const {
 
 MovementDelta State::move(double elapsed) {
     return mode_ == Mode::Normal
-        ? movement_.tick(elapsed, config_.movement, config_.scroll, config_.speed_profiles)
+        ? movement_.tick(elapsed, config_.movement, config_.scroll, config_.zoom, config_.speed_profiles)
         : MovementDelta{};
 }
 

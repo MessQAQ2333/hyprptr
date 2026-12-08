@@ -37,9 +37,17 @@ struct ScrollConfig {
     double pixels_per_step = 15.0;
 };
 
+struct ZoomConfig {
+    // Exponential pinch zoom speed in octaves per second (1.0 = 2.0x or 0.5x per second).
+    double speed = 1.0;
+    bool natural_zoom = false;
+    int fingers = 2;
+};
+
 struct SpeedProfile {
     double move_multiplier = 1.0;
     double scroll_multiplier = 1.0;
+    double zoom_multiplier = 1.0;
 };
 
 struct CursorLocateConfig {
@@ -112,8 +120,9 @@ struct Config {
     GeneralConfig general;
     MovementConfig movement;
     ScrollConfig scroll;
+    ZoomConfig zoom;
     std::map<std::string, SpeedProfile> speed_profiles{
-        {"fast", {2.5, 2.0}}, {"slow", {0.3, 0.4}}, {"precision", {0.12, 0.25}}
+        {"fast", {2.5, 2.0, 2.0}}, {"slow", {0.3, 0.4, 0.4}}, {"precision", {0.12, 0.25, 0.25}}
     };
     CursorLocateConfig cursor_locate;
     SubmodesConfig submodes;

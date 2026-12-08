@@ -130,6 +130,8 @@ enum class ActionKind {
     ScrollDown,
     ScrollLeft,
     ScrollRight,
+    ZoomIn,
+    ZoomOut,
     MouseButton,
     SpeedProfile,
     LocateCursor,

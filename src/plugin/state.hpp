@@ -21,6 +21,7 @@ struct ButtonEvent {
 
 struct Effects {
     std::vector<ButtonEvent> buttons;
+    std::vector<PinchEvent> pinch;
     std::optional<Point> warp;
     std::optional<Mode> submode;
     std::optional<Scope> scope;
@@ -68,7 +69,7 @@ public:
     Effects toggle(Clock::time_point now);
     Effects deactivate();
     Effects reconfigure(Config config, Clock::time_point now);
-    bool enter(Mode mode, Rect scope, Clock::time_point now);
+    bool enter(Mode mode, Rect scope, Clock::time_point now, Effects* effects = nullptr);
     void normal();
     bool detect_targets(std::vector<HintTarget> targets);
     void set_debug_hud(bool visible) { debug_hud_ = visible; }

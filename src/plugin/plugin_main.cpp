@@ -156,6 +156,7 @@ private:
     void trace(std::string message);
     bool tracing() const;
     void inject_buttons(const std::vector<ButtonEvent>& buttons);
+    void inject_pinch(const std::vector<PinchEvent>& events);
     void inject_motion(const MovementDelta& delta);
     void physical_move(Vector2D position);
     void physical_action();
@@ -367,6 +368,8 @@ void Plugin::start() {
             if (event.delta != 0 || event.deltaDiscrete != 0)
                 physical_action();
         }));
+    listeners_.push_back(events.gesture.pinch.begin.listen(
+        [this](IPointer::SPinchBeginEvent, Event::SCallbackInfo&) { physical_action(); }));
     listeners_.push_back(g_pSessionLockManager->m_events.lock.listen([this] { exit_mode(); }));
 
     timer_ = makeShared<CEventLoopTimer>(1ms, [this](SP<CEventLoopTimer>, void*) { tick(); }, nullptr);
@@ -607,6 +610,34 @@ void Plugin::inject_buttons(const std::vector<ButtonEvent>& buttons) {
     g_pInputManager->onPointerFrame();
 }
 
+void Plugin::inject_pinch(const std::vector<PinchEvent>& events) {
+    if (events.empty())
+        return;
+    if (const auto keyboard = sync_keyboard_.lock())
+        sync_modifiers(keyboard);
+    PointerInjection guard(injecting_pointer_);
+    const auto time = event_time();
+    for (const auto& event : events) {
+        switch (event.kind) {
+            case PinchEventKind::Begin:
+                if (tracing())
+                    trace(std::format("pointer pinch begin fingers={}", event.fingers));
+                g_pInputManager->onPinchBegin({time, event.fingers});
+                break;
+            case PinchEventKind::Update:
+                if (tracing())
+                    trace(std::format("pointer pinch update fingers={} scale={:.4f}", event.fingers, event.scale));
+                g_pInputManager->onPinchUpdate({time, event.fingers, {0.0, 0.0}, event.scale, 0.0});
+                break;
+            case PinchEventKind::End:
+                if (tracing())
+                    trace(std::format("pointer pinch end cancelled={}", event.cancelled));
+                g_pInputManager->onPinchEnd({time, event.cancelled});
+                break;
+        }
+    }
+}
+
 void Plugin::inject_motion(const MovementDelta& delta) {
     const auto& scroll = state_.config().scroll;
     PointerInjection guard(injecting_pointer_);
@@ -637,6 +668,8 @@ void Plugin::inject_motion(const MovementDelta& delta) {
     axis(WL_POINTER_AXIS_VERTICAL_SCROLL, delta.scroll_y, delta.steps_y);
     if (scrolled)
         g_pInputManager->onPointerFrame();
+    if (!delta.pinch.empty())
+        inject_pinch(delta.pinch);
 }
 
 void Plugin::physical_move(Vector2D position) {
@@ -666,6 +699,8 @@ void Plugin::apply(Effects effects) {
         wake_cursor();
     if (!effects.buttons.empty())
         inject_buttons(effects.buttons);
+    if (!effects.pinch.empty())
+        inject_pinch(effects.pinch);
     if (effects.warp) {
         PointerInjection guard(injecting_pointer_);
         const auto [x, y] = *effects.warp;
@@ -716,12 +751,12 @@ SDispatchResult Plugin::enter(Mode mode, Scope scope) {
         }
     }
     const bool was_active = state_.active();
-    if (!state_.enter(mode, bounds, Clock::now()))
+    Effects effects;
+    if (!state_.enter(mode, bounds, Clock::now(), &effects))
         return failure("invalid submode scope");
     submode_monitor_ = info;
     submode_scope_ = bounds;
     send_submode(true);
-    Effects effects;
     effects.notify = !was_active;
     apply(std::move(effects));
     return {};

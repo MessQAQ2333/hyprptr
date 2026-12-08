@@ -27,17 +27,25 @@ natural_scroll = false
 high_res = true
 pixels_per_step = 15.0
 
+[zoom]
+speed = 1.0 # Octaves per second (1.0 doubles or halves pinch scale per second).
+natural_zoom = false
+fingers = 2 # Wayland zwp_pointer_gesture_pinch_v1 finger count (2-5).
+
 [speed_profiles.fast]
 move_multiplier = 2.5
 scroll_multiplier = 2.0
+zoom_multiplier = 2.0
 
 [speed_profiles.slow]
 move_multiplier = 0.3
 scroll_multiplier = 0.4
+zoom_multiplier = 0.4
 
 [speed_profiles.precision]
 move_multiplier = 0.12
 scroll_multiplier = 0.25
+zoom_multiplier = 0.25
 
 [cursor_locate]
 mode = "both" # hold, pulse, or both
@@ -91,6 +99,8 @@ scroll_up = "u"
 scroll_down = "e"
 scroll_left = "o"
 scroll_right = "i"
+zoom_in = ["equal", "plus", "KP_Add"]
+zoom_out = ["minus", "KP_Subtract"]
 # Press and release to click. Hold while moving to drag.
 click_left = "a"
 click_right = "s"

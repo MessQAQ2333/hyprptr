@@ -17,6 +17,10 @@ bool is_scroll(ActionKind kind) {
     return kind >= ActionKind::ScrollUp && kind <= ActionKind::ScrollRight;
 }
 
+bool is_zoom(ActionKind kind) {
+    return kind == ActionKind::ZoomIn || kind == ActionKind::ZoomOut;
+}
+
 int direction(uint64_t negative, uint64_t positive) {
     return (positive > negative) - (negative > positive);
 }
@@ -44,7 +48,8 @@ bool MovementEngine::HeldAction::matches(const Action& action, uint64_t source_i
 }
 
 void MovementEngine::press(const Action& action, uint64_t source) {
-    if (!is_movement(action.kind) && !is_scroll(action.kind) && action.kind != ActionKind::SpeedProfile)
+    if (!is_movement(action.kind) && !is_scroll(action.kind) && !is_zoom(action.kind) &&
+        action.kind != ActionKind::SpeedProfile)
         return;
     if (std::ranges::any_of(held_, [&](const auto& key) { return key.matches(action, source); }))
         return;
@@ -64,6 +69,25 @@ void MovementEngine::reset() {
     move_elapsed_ = 0.0;
     movement_remainder_ = {};
     scroll_remainder_ = {};
+    pinch_active_ = false;
+    pinch_fingers_ = 2;
+    pinch_scale_ = 1.0;
+    last_pinch_fixed_ = 256;
+}
+
+bool MovementEngine::zoom_held() const {
+    return std::ranges::any_of(held_, [](const auto& key) { return is_zoom(key.kind); });
+}
+
+std::vector<PinchEvent> MovementEngine::end_pinch(bool cancelled) {
+    if (!pinch_active_)
+        return {};
+    const uint32_t fingers = pinch_fingers_;
+    pinch_active_ = false;
+    pinch_fingers_ = 2;
+    pinch_scale_ = 1.0;
+    last_pinch_fixed_ = 256;
+    return {{PinchEventKind::End, fingers, 1.0, cancelled}};
 }
 
 const MovementEngine::HeldAction* MovementEngine::held_speed_profile() const {
@@ -80,14 +104,14 @@ std::string_view MovementEngine::active_speed_profile() const {
 }
 
 MovementDelta MovementEngine::tick(double elapsed_seconds, const MovementConfig& movement,
-                                   const ScrollConfig& scroll,
+                                   const ScrollConfig& scroll, const ZoomConfig& zoom,
                                    const std::map<std::string, SpeedProfile>& profiles) {
     if (!std::isfinite(elapsed_seconds) || elapsed_seconds <= 0)
         return {};
 
-    std::array<uint64_t, static_cast<size_t>(ActionKind::ScrollRight) + 1> presses{};
+    std::array<uint64_t, static_cast<size_t>(ActionKind::ZoomOut) + 1> presses{};
     for (const auto& key : held_) {
-        if (is_movement(key.kind) || is_scroll(key.kind))
+        if (is_movement(key.kind) || is_scroll(key.kind) || is_zoom(key.kind))
             presses[static_cast<size_t>(key.kind)] = key.seq;
     }
     auto axis = [&](ActionKind negative, ActionKind positive) {
@@ -97,6 +121,7 @@ MovementDelta MovementEngine::tick(double elapsed_seconds, const MovementConfig&
     const int y = axis(ActionKind::MoveUp, ActionKind::MoveDown);
     const int sx = axis(ActionKind::ScrollLeft, ActionKind::ScrollRight);
     const int sy = axis(ActionKind::ScrollUp, ActionKind::ScrollDown);
+    const int z = axis(ActionKind::ZoomOut, ActionKind::ZoomIn);
 
     SpeedProfile speed;
     if (const auto* held = held_speed_profile()) {
@@ -126,6 +151,45 @@ MovementDelta MovementEngine::tick(double elapsed_seconds, const MovementConfig&
     delta.scroll_y = sy * scroll.speed_y * scroll_time;
     delta.steps_x = extract_steps(delta.scroll_x, scroll.pixels_per_step, scroll_remainder_.x);
     delta.steps_y = extract_steps(delta.scroll_y, scroll.pixels_per_step, scroll_remainder_.y);
+
+    if (z != 0 && std::isfinite(zoom.speed) && zoom.speed > 0.0) {
+        const auto fingers = static_cast<uint32_t>(std::clamp(zoom.fingers, 2, 5));
+        if (pinch_active_ && pinch_fingers_ != fingers) {
+            auto ended = end_pinch(false);
+            delta.pinch.insert(delta.pinch.end(), ended.begin(), ended.end());
+        }
+        if (!pinch_active_) {
+            pinch_active_ = true;
+            pinch_fingers_ = fingers;
+            pinch_scale_ = 1.0;
+            last_pinch_fixed_ = 256;
+            delta.pinch.push_back({PinchEventKind::Begin, fingers, 1.0, false});
+        }
+        const double octaves = (zoom.natural_zoom ? -z : z) * zoom.speed * speed.zoom_multiplier * elapsed_seconds;
+        double next_scale = pinch_scale_ * std::exp2(std::clamp(octaves, -12.0, 12.0));
+        // Re-anchor smoothly at [0.1, 10.0] so continuous zoom stays within high wl_fixed_t resolution.
+        constexpr double min_scale = 0.1;
+        constexpr double max_scale = 10.0;
+        for (int reanchor = 0; reanchor < 4 && (next_scale >= max_scale || next_scale <= min_scale); ++reanchor) {
+            const double boundary = next_scale >= max_scale ? max_scale : min_scale;
+            const auto boundary_fixed = std::llround(boundary * 256.0);
+            if (boundary_fixed != last_pinch_fixed_)
+                delta.pinch.push_back({PinchEventKind::Update, fingers, boundary, false});
+            delta.pinch.push_back({PinchEventKind::End, fingers, 1.0, false});
+            delta.pinch.push_back({PinchEventKind::Begin, fingers, 1.0, false});
+            next_scale /= boundary;
+            last_pinch_fixed_ = 256;
+        }
+        pinch_scale_ = std::clamp(next_scale, min_scale, max_scale);
+        const auto fixed = std::llround(pinch_scale_ * 256.0);
+        if (fixed != last_pinch_fixed_) {
+            last_pinch_fixed_ = fixed;
+            delta.pinch.push_back({PinchEventKind::Update, fingers, pinch_scale_, false});
+        }
+    } else if (pinch_active_) {
+        auto ended = end_pinch(false);
+        delta.pinch.insert(delta.pinch.end(), ended.begin(), ended.end());
+    }
     return delta;
 }
 

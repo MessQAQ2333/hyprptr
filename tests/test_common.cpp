@@ -198,6 +198,10 @@ toggle_debounce_ms = 25
 speed_x = 300
 [scroll]
 natural_scroll = true
+[zoom]
+speed = 1.5
+natural_zoom = true
+fingers = 3
 [speed_profiles.custom]
 move_multiplier = 0.5
 [cursor_locate]
@@ -227,7 +231,9 @@ toggle_keys = ["ctrl+q"]
     const auto& cfg = partial.config;
     CHECK(cfg.general.toggle_debounce_ms == 25 && cfg.general.auto_spawn_helper);
     CHECK(cfg.movement.speed_x == 300 && cfg.scroll.natural_scroll);
-    CHECK(cfg.speed_profiles.at("custom").scroll_multiplier == 1);
+    CHECK(cfg.zoom.speed == 1.5 && cfg.zoom.natural_zoom && cfg.zoom.fingers == 3);
+    CHECK(cfg.speed_profiles.at("custom").scroll_multiplier == 1 &&
+          cfg.speed_profiles.at("custom").zoom_multiplier == 1);
     CHECK(cfg.cursor_locate.mode == "pulse" && cfg.submodes.default_scope == Scope::Window);
     CHECK(cfg.submodes.bisect.tile_rows == 3 && cfg.submodes.detect.canny_low == 20);
     CHECK(cfg.overlay.font_size == 18 && cfg.debug.log_level == LogLevel::Debug);
@@ -240,7 +246,10 @@ toggle_keys = ["ctrl+q"]
         "[general]\ntoggle_debounce_ms = -1", "[general]\nwaybar_signal = 200",
         "[movement]\ntick_hz = 14", "[movement]\ntick_hz = 501",
         "[movement]\ntick_hz = 60.5", "[movement]\nspeed_x = inf",
-        "[scroll]\npixels_per_step = 0", "[cursor_locate]\nmagnify_scale = 10.01",
+        "[scroll]\npixels_per_step = 0", "[zoom]\nspeed = 0",
+        "[zoom]\nfingers = 1", "[zoom]\nfingers = 6",
+        "[speed_profiles.bad]\nzoom_multiplier = 0",
+        "[cursor_locate]\nmagnify_scale = 10.01",
         "[cursor_locate]\nmode = 'zoom'", "[submodes]\ndefault_scope = 'desktop'",
         "[submodes]\nhint_chars = 'aaaa'", "[submodes]\nhint_chars = 'abCd'",
         "[submodes]\nhint_chars = 'abc'", "[submodes.bisect]\nbisect_rows = 1",
@@ -327,13 +336,15 @@ void test_movement() {
     MovementEngine engine;
     MovementConfig movement;
     ScrollConfig scroll;
+    ZoomConfig zoom;
     const auto profiles = Config{}.speed_profiles;
     const Action left{ActionKind::MoveLeft, 0, {}}, right{ActionKind::MoveRight, 0, {}};
     const Action up{ActionKind::MoveUp, 0, {}}, down{ActionKind::MoveDown, 0, {}};
     const Action scroll_left{ActionKind::ScrollLeft, 0, {}}, scroll_right{ActionKind::ScrollRight, 0, {}};
     const Action scroll_up{ActionKind::ScrollUp, 0, {}}, scroll_down{ActionKind::ScrollDown, 0, {}};
+    const Action zoom_in{ActionKind::ZoomIn, 0, {}}, zoom_out{ActionKind::ZoomOut, 0, {}};
     const Action slow{ActionKind::SpeedProfile, 0, "slow"}, fast{ActionKind::SpeedProfile, 0, "fast"};
-    auto tick = [&](double seconds) { return engine.tick(seconds, movement, scroll, profiles); };
+    auto tick = [&](double seconds) { return engine.tick(seconds, movement, scroll, zoom, profiles); };
     engine.press(left, 1);
     engine.press(left, 2);
     engine.press(right);
@@ -390,6 +401,43 @@ void test_movement() {
     scroll.natural_scroll = true;
     scroll.high_res = false;
     CHECK(tick(0.01).scroll_x == 8 && tick(0.01).scroll_y == 8);
+
+    // Touchpad pinch-to-zoom: exponential scale, SOCD reversal, speed profile, re-anchor, and end.
+    engine.reset();
+    engine.press(zoom_in, 1);
+    delta = tick(0.5);
+    CHECK(delta.pinch.size() == 2 &&
+          delta.pinch[0].kind == PinchEventKind::Begin && delta.pinch[0].fingers == 2 &&
+          delta.pinch[1].kind == PinchEventKind::Update && near(delta.pinch[1].scale, std::sqrt(2.0)));
+    // SOCD override: pressing zoom_out while zoom_in is held reverses direction smoothly.
+    engine.press(zoom_out, 2);
+    delta = tick(0.5);
+    CHECK(delta.pinch.size() == 1 &&
+          delta.pinch[0].kind == PinchEventKind::Update && near(delta.pinch[0].scale, 1.0));
+    engine.release(zoom_out, 2);
+    // Speed profile scales zoom rate (fast = 2.0x -> 0.5s gives 2^(1.0*2.0*0.5) = 2.0x).
+    engine.press(fast);
+    delta = tick(0.5);
+    CHECK(delta.pinch.size() == 1 && near(delta.pinch[0].scale, 2.0));
+    // Re-anchor smoothly when exceeding 10.0x boundary (2.0 * 2^(1*2*2.0) = 32.0 -> re-anchor at 10.0 -> 3.2).
+    delta = tick(2.0);
+    CHECK(delta.pinch.size() == 4 &&
+          delta.pinch[0].kind == PinchEventKind::Update && near(delta.pinch[0].scale, 10.0) &&
+          delta.pinch[1].kind == PinchEventKind::End && !delta.pinch[1].cancelled &&
+          delta.pinch[2].kind == PinchEventKind::Begin &&
+          delta.pinch[3].kind == PinchEventKind::Update && near(delta.pinch[3].scale, 3.2));
+    engine.release(fast);
+    engine.release(zoom_in, 1);
+    delta = tick(0.01);
+    CHECK(delta.pinch.size() == 1 && delta.pinch[0].kind == PinchEventKind::End && !delta.pinch[0].cancelled);
+    CHECK(tick(0.01).pinch.empty());
+
+    // natural_zoom inverts zoom_in / zoom_out direction.
+    zoom.natural_zoom = true;
+    engine.press(zoom_in, 1);
+    delta = tick(1.0);
+    CHECK(delta.pinch.size() == 2 && near(delta.pinch[1].scale, 0.5));
+    CHECK(engine.end_pinch(false).size() == 1 && !engine.pinch_active());
 }
 
 void test_serialization() {

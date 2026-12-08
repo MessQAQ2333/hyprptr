@@ -2,7 +2,7 @@
 
 Keyboard-driven pointer simulation suite for **Hyprland**:
 
-- **`libhyprptr.so`** — Hyprland C++23 compositor plugin (multi-keyboard IME-bypassing input grab, smooth 8-way pointer motion & 4-way scroll with SOCD last-input-wins, press/release click+drag semantics for all mouse buttons, macOS-style cursor magnification, lockscreen/physical-mouse/timeout fail-safes, inotify config hot-reload, NDJSON IPC server).
+- **`libhyprptr.so`** — Hyprland C++23 compositor plugin (multi-keyboard IME-bypassing input grab, smooth 8-way pointer motion, 4-way scroll, and touchpad pinch-to-zoom with SOCD last-input-wins, press/release click+drag semantics for all mouse buttons, macOS-style cursor magnification, lockscreen/physical-mouse/timeout fail-safes, inotify config hot-reload, NDJSON IPC server).
 - **`hyprptr-helper`** — Detached Wayland client using click-through `wlr-layer-shell-v1` + `wp_viewporter` + `wp_fractional_scale_v1` + Cairo/PangoCairo + `wlr-screencopy-v1` + **OpenCV 5** for `floating+detect`, `tile+bisect`, hold-to-view keybinding cheatsheet, and live Debug HUD.
 - **`hyprptr-ctl`** — CLI utility for Waybar JSON streaming (`status --waybar --follow`), fail-safe `exit`, `reload`, `check`, `bindings`, `debug-hud`, and `dispatch`.
 

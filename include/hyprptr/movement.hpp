@@ -4,6 +4,15 @@
 
 namespace hyprptr {
 
+enum class PinchEventKind { Begin, Update, End };
+
+struct PinchEvent {
+    PinchEventKind kind = PinchEventKind::Update;
+    uint32_t fingers = 2;
+    double scale = 1.0;
+    bool cancelled = false;
+};
+
 struct MovementDelta {
     // Smooth deltas in logical pixels and optional whole-pixel movement.
     double dx = 0.0, dy = 0.0;
@@ -11,6 +20,8 @@ struct MovementDelta {
     // Both scroll representations are available. Use high_res to choose at emission.
     double scroll_x = 0.0, scroll_y = 0.0;
     int64_t steps_x = 0, steps_y = 0;
+    // Touchpad pinch-to-zoom protocol events (zwp_pointer_gesture_pinch_v1).
+    std::vector<PinchEvent> pinch;
 };
 
 class MovementEngine {
@@ -21,9 +32,13 @@ public:
     void release(const Action& action, uint64_t source = 0);
     void reset();
     std::string_view active_speed_profile() const;
+    bool zoom_held() const;
+    bool pinch_active() const { return pinch_active_; }
+    std::vector<PinchEvent> end_pinch(bool cancelled = false);
 
     MovementDelta tick(double elapsed_seconds, const MovementConfig& movement,
-                       const ScrollConfig& scroll, const std::map<std::string, SpeedProfile>& profiles);
+                       const ScrollConfig& scroll, const ZoomConfig& zoom,
+                       const std::map<std::string, SpeedProfile>& profiles);
 
 private:
     struct HeldAction {
@@ -41,6 +56,10 @@ private:
     double move_elapsed_ = 0.0;
     Point movement_remainder_;
     Point scroll_remainder_;
+    bool pinch_active_ = false;
+    uint32_t pinch_fingers_ = 2;
+    double pinch_scale_ = 1.0;
+    int64_t last_pinch_fixed_ = 256;
 };
 
 } // namespace hyprptr

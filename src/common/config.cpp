@@ -24,7 +24,7 @@ using Diagnostics = std::vector<ConfigDiagnostic>;
 enum Category { Movement, Scroll, Buttons, Speed, Submodes, Utility, Forwarding };
 
 constexpr std::array category_names{
-    "Movement", "Scroll", "Buttons & Drag", "Speed Profiles",
+    "Movement", "Scroll & Zoom", "Buttons & Drag", "Speed Profiles",
     "Submodes", "Cursor & Utility", "Dispatch & Passthrough"
 };
 
@@ -44,6 +44,8 @@ constexpr ActionInfo actions[]{
     {ActionKind::ScrollDown, "scroll_down", Scroll, "Scroll Down"},
     {ActionKind::ScrollLeft, "scroll_left", Scroll, "Scroll Left"},
     {ActionKind::ScrollRight, "scroll_right", Scroll, "Scroll Right"},
+    {ActionKind::ZoomIn, "zoom_in", Scroll, "Pinch Zoom In"},
+    {ActionKind::ZoomOut, "zoom_out", Scroll, "Pinch Zoom Out"},
     {ActionKind::MouseButton, "button", Buttons, "Hold to Drag"},
     {ActionKind::SpeedProfile, "speed", Speed, "Hold for Speed Profile"},
     {ActionKind::LocateCursor, "locate_cursor", Utility, "Magnify Cursor"},
@@ -248,6 +250,11 @@ ConfigLoadResult read_config(const toml::table& document) {
     READ(scroll, cfg.scroll, high_res);
     READ(scroll, cfg.scroll, pixels_per_step);
 
+    const auto zoom = root.section("zoom");
+    READ(zoom, cfg.zoom, speed);
+    READ(zoom, cfg.zoom, natural_zoom);
+    READ(zoom, cfg.zoom, fingers);
+
     if (const auto profiles = root.section("speed_profiles"); profiles.values) {
         for (const auto& [name, node] : *profiles.values) {
             const auto profile = profiles.section(name.str());
@@ -256,6 +263,7 @@ ConfigLoadResult read_config(const toml::table& document) {
             auto& values = cfg.speed_profiles[std::string(name.str())];
             READ(profile, values, move_multiplier);
             READ(profile, values, scroll_multiplier);
+            READ(profile, values, zoom_multiplier);
         }
     }
 
@@ -410,6 +418,8 @@ Config default_config() {
         {"move_up", "c"}, {"move_up", "Up"}, {"move_down", "t"}, {"move_down", "Down"},
         {"move_left", "h"}, {"move_left", "Left"}, {"move_right", "n"}, {"move_right", "Right"},
         {"scroll_up", "u"}, {"scroll_down", "e"}, {"scroll_left", "o"}, {"scroll_right", "i"},
+        {"zoom_in", "equal"}, {"zoom_in", "plus"}, {"zoom_in", "KP_Add"},
+        {"zoom_out", "minus"}, {"zoom_out", "KP_Subtract"},
         {"click_left", "a"}, {"click_right", "s"}, {"click_middle", "m"}, {"click_side", "b"},
         {"click_extra", "w"}, {"click_back", "x"}, {"button:0x115", "v"},
         {"speed:fast", "f"}, {"speed:slow", "d"}, {"speed:precision", "p"},
@@ -494,8 +504,11 @@ std::vector<ConfigDiagnostic> validate_config(const Config& cfg) {
     require(positive(cfg.scroll.speed_x) && positive(cfg.scroll.speed_y),
         "scroll speeds must be finite and positive");
     require(positive(cfg.scroll.pixels_per_step), "scroll.pixels_per_step must be finite and positive");
+    require(positive(cfg.zoom.speed), "zoom.speed must be finite and positive");
+    require(cfg.zoom.fingers >= 2 && cfg.zoom.fingers <= 5, "zoom.fingers must be between 2 and 5");
     for (const auto& [name, profile] : cfg.speed_profiles) {
-        require(!trim(name).empty() && positive(profile.move_multiplier) && positive(profile.scroll_multiplier),
+        require(!trim(name).empty() && positive(profile.move_multiplier) &&
+                    positive(profile.scroll_multiplier) && positive(profile.zoom_multiplier),
             "speed profile '" + name + "' needs a name and finite, positive multipliers");
     }
     const auto& cursor = cfg.cursor_locate;
